@@ -1,0 +1,754 @@
+                                             Context Conquers Parameters: Outperforming
+                                           Proprietary LLM in Commit Message Generation
+                                                         Aaron Imani                             Iftekhar Ahmed                      Mohammad Moshirpour
+                                                University of California, Irvine          University of California, Irvine         University of California, Irvine
+                                                        Irvine, USA                               Irvine, USA                              Irvine, USA
+                                                    aaron.imani@uci.edu                         iftekha@uci.edu                         mmoshirp@uci.edu
+
+
+
+                                            Abstract—Commit messages provide descriptions of the mod-       ReAct [8] agent that produces high-quality CMs by leveraging
+arXiv:2408.02502v2 [cs.SE] 1 Nov 2024
+
+
+
+
+                                        ifications made in a commit using natural language, making          six contextual pieces of information about a commit. GPT-4 is
+                                        them crucial for software maintenance and evolution. Recent         employed in OMG to generate three out of the six contextual
+                                        developments in Large Language Models (LLMs) have led to
+                                        their use in generating high-quality commit messages, such as       pieces of information, and it also serves as the reasoning
+                                        the Omniscient Message Generator (OMG). This method employs         engine in the ReAct chain. Although OMG produces CM
+                                        GPT-4 to produce state-of-the-art commit messages. However, the     with state-of-the-art quality, its reliance on a proprietary LLM
+                                        use of proprietary LLMs like GPT-4 in coding tasks raises privacy   introduces certain organizational and environmental risks.
+                                        and sustainability concerns, which may hinder their industrial         Third-party proprietary LLM APIs have been introducing
+                                        adoption. Considering that open-source LLMs have achieved
+                                        competitive performance in developer tasks such as compiler         privacy risks for companies [9], [10] and research has been
+                                        validation, this study investigates whether they can be used to     done to investigate LLMs’ privacy and security implications
+                                        generate commit messages that are comparable with OMG. Our          [11]. For instance, a developer at Samsung accidentally shared
+                                        experiments show that an open-source LLM can generate commit        sensitive internal source code with ChatGPT [12], leading
+                                        messages that are comparable to those produced by OMG. In           Samsung to ban the use of all proprietary chatbots due to
+                                        addition, through a series of contextual refinements, we propose
+                                        lOcal MessagE GenerAtor (OMEGA) , a CMG approach that               the difficulty in accessing and deleting shared information
+                                        uses a 4-bit quantized 8B open-source LLM. OMEGA produces           [9]. OMG requires sharing sensitive source code information,
+                                        state-of-the-art commit messages, surpassing the performance of     including the bodies of affected methods and classes before
+                                        GPT-4 in practitioners’ preference.                                 and after the commit, with a third-party API (GPT-4). This
+                                            Index Terms—large language model, llama3, commit message        introduces privacy risks, making its adoption by the industry
+                                        generation, gpt4
+                                                                                                            problematic and limiting its practical application.
+                                                                                                               Additionally, researchers have shown that making requests
+                                                              I. I NTRODUCTION
+                                                                                                            to proprietary LLMs can lead to annual carbon emissions
+                                           Commit Messages (CM) play a crucial role in documenting          greater than the emission during training such LLMs [13].
+                                        changes in version control systems, facilitating maintenance        OMG makes 12 LLM requests (4 in preparing commit context
+                                        and evolution of the software [1]. Researchers have leveraged       + 7 Thoughts in ReAct (number of available tools to the
+                                        Natural Language Processing techniques to develop automatic         Agent) + 1 Initial ReAct Thought) to generate a CM. A study
+                                        methods for Commit Message Generation (CMG), with the               on 24 popular Java repositories has shown that on average, a
+                                        goal of improving the quality of human-written messages [2],        developer pushes 3 commits daily [14]. Assuming this number
+                                        [3]. In addition to detailing the changes (“What” information)      holds in industrial cases, a company with 1,000 developers
+                                        and their rationale (“Why” information) [2], researchers have       using OMG would generate over a million CMs for a single
+                                        identified additional expected criteria from practitioners’ per-    project annually, resulting in 12 million calls to a proprietary
+                                        spective [3]. Thus, CMG can be regarded as a complex reason-        LLM. This makes the wide adoption of OMG a sustainability
+                                        ing task requiring a comprehensive and precise understanding        threat that introduces environmental risks. These limitations in
+                                        of the commit context, as well as the ability to formulate a        OMG motivate the need for a shift away from a proprietary
+                                        CM that meets all the quality criteria developers expect.           LLM-based approach.
+                                           Given this complexity, CMG methods have significantly               Open-source LLMs (OLLM) offer a cost-effective and
+                                        advanced with the introduction of Large Language Models             privacy-conscious alternative, as they mitigate the privacy
+                                        (LLM) trained using reinforcement learning from human feed-         concerns associated with proprietary models. Deployable on
+                                        back (RLHF) [4], such as GPT-4 [5]. The enhanced reasoning          local GPUs due to their smaller number of trained param-
+                                        capabilities of these models have resulted in state-of-the-art      eters, OLLMs are more sustainable for adoption in LLM-
+                                        performance in CMG [3], [6]. Notably, Li et al. utilized GPT-       based automations [15]. Software engineering researchers have
+                                        4, a proprietary LLM with 1.76 trillion parameters [7], to          attempted to use OLLMs to address several development tasks.
+                                        outperform traditional state-of-the-art CMG approaches [3].         While they have shown promising results in some areas [16],
+                                        They introduced Omniscient Message Generator (OMG), a               [17], a performance gap has been noted when compared to
+proprietary LLMs [18], [19].                                      anticipated, the automated scores for the generated CMs by
+   However, with the advent of new OLLMs that achieve             our tested SLMs were considerably lower compared to those
+performance on par with proprietary LLMs across various           produced by the larger OLLM. The poor scores, despite the
+benchmarks and leaderboards [20], the likelihood of their suc-    enhanced context, led us to hypothesize that the SLM is not
+cessful adoption for a wide range of tasks is increasing. Since   capable of correctly understanding the underlying changes in
+prior work has not investigated the application of OLLMs          a diff. Having validated our hypothesis through an analysis
+in generating CMs that meet practitioners’ expectations and       study, we developed two commit diff augmentation techniques,
+are able to achieve performance similar to the state-of-the-art   Diff Narrator and Fine-grained Interactive Diff EXplainer
+CMG technique [3], our study aims to take the first step in       (FIDEX), designed to clarify the changes in a diff. As with
+replacing GPT-4 in OMG with an OLLM and to assess the             previous research questions, we used automated metrics and
+feasibility of generating CMs comparable to those produced        a third practitioner survey to evaluate the effectiveness of our
+by OMG. To address this goal, we formulated our first research    diff augmentation techniques in closing the gap between the
+question.                                                         commit messages generated by the SLM and those produced
+   RQ1: Can an OLLM generate CMs comparable to a                  by the OLLM.
+state-of-the-art LLM (GPT-4)?                                        In summary, our study makes the following contributions:
+   To address our first research question, we experimented           1) We demonstrate that replacing GPT-4 with an OLLM
+with using an OLLM instead of GPT-4 to generate LLM-                     using the same commit context as OMG produces com-
+derived commit context and produce high-quality CMs. We                  parable CMs in all human CM quality evaluation criteria
+utilized automated machine translation evaluation metrics and            except comprehensiveness.
+practitioner surveys to measure the quality of the generated         2) We introduce a new method summarization ap-
+CMs.                                                                     proach called Change-based Multi-Intent Method
+   Based on our results, although the OLLM produced CMs                  Summarization (CMMS) for software engineering tasks
+with quality comparable to OMG in various aspects, it did not            that rely on code changes.
+meet practitioners’ expectations in one key aspect: Compre-          3) We propose two augmentation techniques for commit
+hensiveness [3]. This indicates that the OLLM-generated CM               diff, Diff Narrator and Fine-grained Interactive Diff
+missed details that were covered by OMG. To address this                 EXplainer (FIDEX) that boost SLM’s performance in
+shortcoming, we propose our second research question.                    the CMG.
+   RQ2: How can we bridge the comprehensiveness gap                  4) We propose the state-of-the-art CMG approach, lOcal
+between the CMs produced by an OLLM and the CMs                          MessagE GenerAtor (OMEGA), that employs a 4-
+generated by a state-of-the-art LLM (GPT-4)?                             bit quantized SLM with 8B trained parameters that
+   To answer this RQ, we introduced Change-Based Multi-                  runs on a local GPU with as little as 8GB VRAM to
+Intent Method Summarization (CMMS) to provide refined                    generate CMs that are preferred by practitioners over
+contextual information that bridge the comprehensiveness gap             those generated by OMG.
+by refining the commit context. Through automated evaluation
+                                                                     The remainder of this paper is structured as follows. In
+and a second survey, we examined the refined context’s
+                                                                  Section II, we review related research pertinent to our work.
+effectiveness in addressing RQ2.
+                                                                  In Section III, we detail our methodology for addressing all
+   While the improved prompt with the enhanced commit
+                                                                  research questions. Section IV presents the results of our
+context leads to CMs even closer to those generated by
+                                                                  experiments and surveys. In Section V, we highlight potential
+OMG, the running the OLLM for inference requires at least
+                                                                  threats to the validity of our findings and the measures taken
+an NVIDIA A6000 GPU with 48GB of VRAM. This high
+                                                                  to mitigate them. Finally, Section VI concludes our study and
+resource demand can limit the practical usefulness of our
+                                                                  outlines potential future work.
+CMG approach for individual developers or smaller teams
+with limited budgets. Furthermore, adopting an OLLM with                               II. R ELATED W ORK
+fewer trained parameters results in a more sustainable CMG
+approach by minimizing its carbon emission [15], aligning         A. Commit Message Generation
+with one of the primary objectives of this study. Thus, we           Over the past few years, several studies have aimed to
+aimed to explore the possibility of generating comparable         improve the state-of-the-art in CMG by exploring various
+CMs using a smaller OLLM (SLM) that can run on a local            methods to represent the changes in a commit, such as
+GPU with as little as 8GB of VRAM [21], reducing the              the diff [22], Abstract Syntax Tree (AST) paths [23], [24],
+GPU VRAM requirement by 84%. This investigation is                issue states [25], and modification embedding [26]. However,
+formulated as the third research question of this study.          these CMG methods did not account for the impact of bot-
+   RQ3: Can a smaller OLLM (SLM) produce CMs                      generated and uninformative CMs during training, which has
+comparable to a state-of-the-art LLM (GPT-4)?                     been shown to render their reported performance inaccurate
+   To address this research question, we initially employed       [27]. Accordingly, researchers proposed filtering the adopted
+the same prompt and context as we used to answer RQ2              CM datasets to include only good practice CMs [28] when
+in an attempt to achieve comparable results. However, as          training the deep learning models. However, these methods
+relied on the quality of human-written CM, which has been           Coder 33B produced the most passing tests followed by GPT-
+reported to lack the required quality [2], [3], [28], and did not   4-Turbo [30].
+align their generated CM with practitioners’ expectations of a         Given the varied performance of OLLMs across different
+good CM [3].                                                        software engineering tasks, it is essential to investigate their
+   To address these shortcomings in previous CMG methods,           ability to generate CMs. Our study aims to fill this gap in
+Li et al. conducted surveys and data mining to understand           existing research through investigating the potential of OLLMs
+practitioners’ expectations for a good CM [3]. They proposed        in producing high-quality CMs that meet practitioners’ expec-
+an LLM-based CMG approach called OMG that uses the                  tations.
+ReAct prompting framework [8] with GPT-4 to meet the
+identified expectations. Based on their findings, the commit                            III. M ETHODOLOGY
+diff, which was the primary artifact used in traditional CMG          In this section, we present our methodology in answering
+methods, is not enough to generate a CM that aligns with            our research questions. Figure 1 presents the changes we
+developers’ expectations. Hence, they utilized six different        made to various aspects of OMG in answering each research
+contextual pieces of information about a commit, resulting          question.
+in CMs that surpassed the quality of those generated by the
+previous state-of-the-art, FIRA [23], as determined through         A. Base Commit Context
+human evaluation. Despite achieving superior results, the              In addition to the commit diff, we utilized six different
+authors did not consider using an LLM that addresses privacy        contextual pieces of information about a commit that were
+and sustainability concerns. Instead, they employed the most        proposed and utilized by OMG [3]. Specifically, for each
+advanced proprietary LLM available during the development           commit, we provided the following contextual information to
+of OMG. Our study builds upon OMG in terms of the                   the OLLM/SLM: 1) Associated issues on the version control
+commit context provided to the model and employing an               system or issue tracking service 2) Associated pull requests 3)
+LLM. However, we seek a different goal. Our objective is to         Relative importance of changed files 4) The software main-
+generate high-quality CMs without relying on state-of-the-art       tenance activity type of the commit 5) Multi-Intent Method
+proprietary LLMs.                                                   Summaries of changed methods [31] 6) Summary of changed
+                                                                    classes. Since the latter three components (4-6) of the commit
+B. OLLMs in Software Engineering                                    context are generated by an LLM, we refer to them as the
+                                                                    LLM-derived commit context. We used this context as the basis
+   Researchers have investigated the effectiveness of OLLMs         for our study. However, we made specific refinements when
+in solving various software engineering tasks and compared          addressing our RQs, which we detail in subsection F.
+them with proprietary LLMs, yielding both positive and neg-            One of the contextual refinements we propose in this work
+ative results across different areas [29].                          is altering how method summaries were generated for the
+   Yin et al. evaluated OLLMs in identifying software vulner-       affected methods. Therefore, it is important to discuss the
+ability. They reported that while OLLMs demonstrate some            original approach adopted by OMG. OMG employs the Multi-
+capability in specific areas, they still require further improve-   Intent Method Summarization (MMS) technique proposed by
+ment to be truly effective in addressing software vulnerability-    Geng et al. [32] to summarize the methods affected by a
+related tasks [18]. Pan et al. investigated the effectiveness       commit, MMS is an LLM-based method comment generation
+of LLMs in code translation [19]. Among the evaluated               approach that uses few-shot prompting to generate the sum-
+models, including OLLMs and GPT-4, the best performing              maries for a method from five different aspects (Developer’s
+OLLM, StarCoder, achieved a 14.5% successful translation            intents) as follows: 1) What describes the functionality of a
+rate compared to 47.3% by GPT-4.                                    method 2) Why Explains the reason why a method is provided
+   On the other hand, OLLMs have demonstrated comparable            or the design rationale of the method 3) How-to-use Describes
+results with GPT-4 in certain areas. In a study by Liu et           the usage or the expected set-up of using a method 4) How-
+al, Vicuna 13B equipped with the author’s proposed online           it-is-done Describes the implementation details of a method
+log analysis approach, LogPrompt, showed comparable per-            5) Property Asserts properties of a method including pre-
+formance with GPT-4 [16]. Zhong and Wong [17] inspected             conditions or post-conditions of a method.
+the reliability and robustness of the LLM-generated code.              Later in this section (See subsection F), we discuss how
+They found that although Meta Llama2 achieved a low API             MMS is employed by OMG, why it is not fit for the CMG
+misuse rate, its compilation rate was reported significantly        task, and how we can overcome its limitations.
+lower than the other models in the study. However, instruction-
+tuned Deepseek-Coder 6.7B achieved comparable results in            B. Datasets
+terms of the balance between compilation rate and API misuse          Since our work builds on OMG, our dataset should include
+rate. Munley et al. explored various LLMs’ capabilities in          practitioner-evaluated CMs generated by OMG. This ensures
+generation of a validation and verification test suite for high-    our ground truth CMs have high human evaluation scores [3].
+performance computing compilers from a standard specifica-          The dataset includes 381 commits from 32 Apache projects in
+tion. Their results indicated the instruction-tuned Deepseek-       Java. We used this dataset to compare our CMs generated using
+        RQ1                                                  RQ2
+
+                 LLM          Prompting Technique                   LLM            Prompting Technique          Method/Class Preprocessing   Method Summarization
+
+                GPT-4                 ReAct                        GPT-4                    ReAct                         None                       MMS
+
+        Llama 3 70B AWQ     All-​in-​context Zero-​shot       Llama 3 70B AWQ     All-​in-​context Zero-​shot    Documentation Removal              CMMS
+
+
+                        RQ3
+        Aspect           Prompting Technique          Method/Class Preprocessing      Method Summarization               LLM                 Diff Augmentation
+
+         OMG                      ReAct                            None                         MMS                      GPT-4                     None
+
+         Ours           All-​in-​context Zero-​shot       Documentation Removal                CMMS                 Llama 3 8B AWQ                FIDEX
+
+
+
+Fig. 1. Overall Methodology. Modified aspects of OMG are represented using                          . For each changed aspect,       shows the value for OMG, while
+represents ours.
+
+
+
+our approach with those generated by OMG using automated                                     activity type. 2) Comprehensiveness, which evaluates whether
+evaluation metrics and practitioner surveys.                                                 the message summarizes what has been changed and includes
+   Additionally, we used the same dataset to evaluate the                                    relevant important details. 3) Conciseness, which measures
+performance of our candidate models in producing LLM-                                        the brevity of a CM. 4) Expressiveness, which examines the
+derived commit context (as discussed earlier in this section).                               grammatical correctness and fluency of the CM.
+Specifically, for the software maintenance activity type clas-
+sifier, we used the same dataset of 1,151 commits in Java                                    D. Experimental Setup
+manually labeled with three maintenance activities (Corrective,
+Perfective, and Adaptive). To evaluate the performance of                                       We utilized a Linux server equipped with an NVIDIA
+candidate OLLMs/SLMs in class summarization, similar to                                      A6000 GPU with 48GB of VRAM to run the OLLM inference
+the approach taken by Li et al. [3], due to budget constraints                               engine. The 48GB of GPU VRAM limited our experiments
+and the high cost of using GPT-4, we sampled 384 class-                                      to OLLMs with up to 20 billion trained parameters in full
+summary pairs (confidence level 95%, margin of error 5%)                                     precision or up to a 4-bit quantized 70 billion parameter
+from the class summary dataset used by OMG. Lastly, to                                       OLLM [34]. Therefore, we had to select a quantization method
+examine our candidate OLLMs/SLMs in generating method                                        to quantize OLLMs with more than 20 billion trained param-
+summaries, we used the test set utilized by OMG. All these                                   eters. Among the state-of-the-art quantization methods, we
+datasets are provided in the supplementary [33].                                             chose Activation-aware Weight Quantization (AWQ) due to
+                                                                                             its minimal impact on model’s perplexity and the inference
+C. Evaluation Metrics                                                                        speedup it provides for the quantized LLM [35]. For the
+   1) Automated Metrics: OMG-generated CMs have been                                         remainder of this paper, a quantized model refers to an OLLM
+evaluated by practitioners and achieved high human evaluation                                that has been quantized to 4-bit using the AWQ technique.
+scores [3]. Therefore, we postulated that if we make our                                        To efficiently manage and execute an OLLM, we chose
+CMs similar to those generated by OMG, they would achieve                                    VLLM [36] due to its efficient memory management, com-
+acceptable results when evaluated by practitioners. This ap-                                 patibility with our server, and ease of deploying a wide range
+proach allowed us to use the similarity to OMG-generated                                     of OLLMs. VLLM provides an OpenAI-compatible API, facil-
+CMs as an initial quality assurance measure before conducting                                itating its use with LLM app developments such as Langchain
+human evaluations. Accordingly, we used standard evaluation                                  [37], which we used to develop the LLM agents utilized in this
+metrics that are used to compare CMs with state-of-the-art                                   study. However, at the time of our experiments, VLLM lacked
+machine-generated CMs [3], [23], [26]. Specifically, we used                                 the embedding inference capability. Consequently, we could
+BLEU, METEOR, and ROUGE-L to measure the similarity                                          not use the original class summarization approach employed
+between the CMs generated by an OLLM and SLM with                                            by Li et al., which relied on embedding the changed classes
+those generated by OMG. Additionally, following the common                                   and using retrieval-based question answering to summarize
+practices in CMG research [3], we reported automated metrics                                 them. Instead, we utilized zero-shot prompting to summarize
+by comparing our CMs with human-written CMs.                                                 the affected classes. Lastly, to ensure consistent output, we
+   2) Human Metrics: In order to evaluate our CMs by practi-                                 set the temperature to 0 when using the deployed OLLM for
+tioners, we opted for using the four human evaluation metrics                                inference, similar to previous work [3].
+proposed by Li et al. in our surveys. These metrics were
+developed through careful study of CMG literature and discus-                                E. Survey
+sions among researchers [3]. The metrics are: 1) Rationality,
+which assesses whether a CM provides a logical explanation                                     Overall, we conducted three practitioner surveys to answer
+for the code change and identifies the software maintenance                                  our research questions.
+   Commits Sampling: We adopted a similar approach as Li         RQ1. Can an OLLM generate CMs comparable to a state-of-
+et al. while conducting our surveys to keep the workload         the-art LLM (GPT-4)?
+manageable for participants. Specifically, evaluating CMs for
+the entire commit dataset, which involves assessing 762 can-        OLLM Selection: To answer RQ1, we needed to compile a
+didate CMs for 381 commits from four perspectives, would be      list of candidate models. Given the reliance of OMG on code
+impractical for participants. Therefore, we randomly sampled     summarization and the necessity of code understanding to gen-
+15 commits for each survey, resulting in 30 commit messages      erate high-quality CMs, candidate models had to demonstrate
+(15 CMs generated using our approach and 15 CMs generated        strong performance on code-related tasks by scoring high on
+using the approach we are comparing with) for participants       relevant benchmarks. We selected four OLLMs as candidates
+to compare and evaluate. This is the same total number of        to answer RQ1. All selected models held leading rankings
+CMs that were evaluated by the survey participants in the        in the EvalPlus leaderboard [40] and the Big Code Models
+evaluation of OMG, ensuring a fair workload to achieve a         leaderboard [41] at the time of compiling the candidate list.
+high completion rate [3].                                        EvalPlus is a code synthesis evaluation framework designed
+                                                                 to benchmark the functional correctness of LLM-synthesized
+   Participant Recruitment: We adopted the snowball sam-         code. The Big Code Models leaderboard evaluates the per-
+pling approach to recruit the participants for our surveys       formance of base multilingual code generation models on the
+[38]. Specifically, we began by distributing the survey to       HumanEval benchmark and MultiPL-E. These benchmarks are
+our industry contacts with at least two years experience in      commonly referenced by researchers when selecting LLMs
+Java development and sent periodic reminders to encourage        [42]. We chose a quantized instruction-tuned Llama3 70B
+participation. Additionally, we asked them to share the survey   [43] and a quantized instruction-tuned DeepSeek-Coder 33B
+with other developers who have relevant programming back-        [44]. We selected instruction-tuned Llama3 70B since its score
+grounds. This approach ensured that participants possessed the   on the HumanEval benchmark was comparable to the top-3
+necessary knowledge to accurately assess the CMs generated       models on the Big Code Models leaderboard [43]. We also
+for Java projects.                                               selected the instruction-tuned DeepSeek-Coder 33B because
+   Survey Design: All three surveys were designed to com-        it was ranked as one of the top models in the EvalPlus
+paratively evaluate CMs written for a sample of 15 commits.      benchmark.
+For the first and last surveys, we presented two candidate CMs      In addition, we used the AutoAWQ library to quantize
+for each commit (CM #1 and CM #2). We randomly shuffled          CodeFuse-DeepSeek-33B and OpenCodeInterpreter-DS-33B
+the questions to eliminate any bias towards an option due to     [45], as AWQ quantized versions of these models were
+an observable pattern in the candidate CMs. The survey was       not available on Huggingface. When sorting the models on
+hosted on QuestionPro [39], and participants were provided       the Big Code Models leaderboard by their performance in
+with definitions of the human evaluation metrics. Following      generating correct Java code, CodeFuse-DeepSeek-33B and
+the definitions, we presented the commits with all the commit    OpenCodeInterpreter-DS-33B were ranked among the top
+context along with the two candidate CMs. For each human         models.
+evaluation metric, we asked the participants to select their        In order to ensure the quality of the LLM-derived commit
+preferred CM or choose “Identical” if there was no clear         context, similar to Li et al. [3], we evaluated the candidate
+preference. The Identical option was provided to see if the      OLLMs performance on class summary generation, MMS,
+CMs generated by the OLLM/SLM are “comparable” to those          and classifying software maintenance activity types. Based on
+produced by OMG. Additionally, for each commit, we asked         the evaluation results, we selected the top performing model,
+the participants to select their overall preferred CM.           quantized instruction-tuned Llama3 70B, for our experiments
+   The second survey was designed differently, as its purpose    to answer RQ1 and RQ2.
+was to validate the comprehensiveness of the CMs after              Prompting Method: In answering RQ1, our goal was to
+making LLM-derived commit refinements. For each commit,          determine the feasibility of replacing GPT-4 with an OLLM
+we presented the CMs before and after the refinements. Similar   in the original implementation of OMG. Therefore, although
+to the other surveys, we randomly shuffled the questions. For    the adopted prompting method, ReAct [8], does not align
+each commit, we asked the participants to choose a candidate     with one of the primary objectives of our study, sustainability
+CM that is more comprehensive. We did not provide an             of the CMG approach, we chose to begin our experiments
+“Identical” option for this survey, as our goal was to assess    with this prompting method. This decision was made to limit
+whether the enhanced context produced more comprehensive         the changes to the adopted LLM. However, we observed
+CMs, not just comparable ones.                                   poor automated scores when comparing the CMs generated
+                                                                 using ReAct by our selected OLLM to those generated by
+                                                                 OMG. This led us to question the capability of the OLLM
+F. Answering RQs                                                 in generating useful thoughts to reason about each contextual
+                                                                 piece of information about a commit, as noted by other
+  In the following subsections, we detail the steps taken to     researchers [46].
+address each research question.                                     To address the poor performance, we avoided using more
+advanced prompting techniques to ensure the results did not        ability in generating different summaries with slight changes
+stem from improvements in the adopted prompting approach.          to the method bodies.
+Hence, we utilized the simplest prompting method, zero-shot           In order to validate our assumption, we randomly sampled
+prompting [47]. Instead of expecting the OLLM to request           55 commits from the 280 commits in which the changes
+each piece of commit context as in ReAct, we provided all the      affected a method (confidence level 90%, margin of error
+available context about a commit along with CMG instructions       10%). Two authors independently compared the generated
+in one prompt. This change in prompting technique increased        summaries for the pre- and post-commit bodies of the affected
+the BLEU score achieved by the OLLM by 118%. The                   methods to see if the changes are correctly captured (yes/no)
+high automated scores (METEOR and ROUGE-L above 30)                in the summaries for any of the five aspects. We observed that
+from zero-shot prompting suggested that the generated CMs          in 96% of the commits (inter-rater agreement of 88%), there
+resembled those produced by OMG. To verify their quality,          was no conceptual difference in the generated method aspects
+we conducted a survey with practitioners to compare the CMs        (recall the five aspects of a method that MMS provides) by
+from the selected OLLM with those from OMG using human             the OLLM for the method bodies before and after the commit.
+metrics. The survey results are discussed in Section IV.           This confirmed our hypothesis.
+   The survey verified our assumption. However, practitioners         To address the identified shortcoming of MMS, generating
+preferred OMG-generated CMs for their comprehensiveness,           semantically identical summaries for affected methods before
+which led to our second research question.                         and after the commit, we introduce Change-based Multi-
+                                                                   Intent Method Summarization (CMMS). Specifically, for a
+RQ2. How can we bridge the comprehensiveness gap between           modified method, we first generated the pre-commit multi-
+the CMs produced by an OLLM and the CMs generated by a             intent summaries using the original approach proposed by
+state-of-the-art LLM (GPT-4)?                                      Geng et al. [31]. Next, we passed the pre-commit summary
+                                                                   along with a list of changes to the pre-commit method body,
+   To answer RQ2, we initially expanded our zero-shot prompt       produced by a Python script that parses the method body
+to ask the OLLM to comprehensively detail all the changes          before and after the commit. We then asked the OLLM to
+that occurred in the commit without missing anything. How-         explain how each method aspect of the pre-commit method
+ever, this not only failed to increase the automated metrics but   body would be affected by these upcoming changes. For
+also moderately decreased them.                                    instance, changes to a method’s input arguments affect the
+   Therefore, since a change in the prompt did not address         How-to-use aspect of it.
+RQ2, we shifted our focus to the provided context. Specif-            We conducted an ablation study to examine the effectiveness
+ically, we investigated the effectiveness of the LLM-derived       of each refinement (documentation removal and CMMS) sepa-
+commit context, namely, the summaries of changed classes           rately. Both refinements improved all automated metrics, using
+and methods, and the software maintenance activity type. Our       OMG as the reference. We report the automated evaluation
+CMs were structured similarly to OMG; they included a header       results in Section IV. Since the OMG-generated CMs were
+with the software maintenance activity type and a brief subject,   perceived as more comprehensive by the participants in our
+followed by the body. Consequently, the software maintenance       first survey, this increased similarity to OMG-generated CMs
+activity type contributed only one word to the CM, i.e., one of    led us to infer that the produced CMs had become more
+refactor, fix, style, or feat [3]. Therefore, we concentrated on   comprehensive. To validate this assumption, we conducted a
+the class and method summaries, positing that improvements         second survey and asked participants to compare the CMs
+in these should help the OLLM write more comprehensive             produced with the old commit context to those resulting from
+CMs.                                                               the enhanced commit context. The survey results verified our
+   According to the literature, mismatched code comments           hypothesis. The survey results are reported in Section IV.
+cause the models to produce summaries that reflect the com-
+ments rather than the actual code functionality [48]. Hence,
+                                                                   RQ3. Can a smaller OLLM (SLM) produce CMs comparable
+we added a preprocessing step to the class and method bodies
+                                                                   to a state-of-the-art LLM (GPT-4)?
+passed to the OLLM for summarization by removing all the
+documentation (comments and Javadocs).                               SLM Selection: To maintain a fair comparison between
+   Furthermore, we changed the way the MMS was done for            the performance of a selected SLM and the quantized Llama3
+modified methods (methods that exist in both pre- and post-        70B, we only considered the quantized versions of any SLM.
+commit states). Originally, OMG generated these summaries          Given the acceptable performance of the quantized Llama3
+separately for the pre-commit and post-commit bodies of            70B, we included the lighter version of the Llama3 family, the
+affected methods and provided these as the summaries of the        quantized instruction-tuned Llama3 8B, as one of the candidate
+affected methods. However, we hypothesize this approach is         SLMs. Additionally, we considered the quantized versions
+not suitable for a code change-based task like CMG, as it does     of conversation-tuned CodeQwen1.5 7B [49] and instruction-
+not ask the OLLM to generate summaries based on how the            tuned Mistral v0.3 7B [50]. At the time of gathering the
+changes in the diff impact each of the five different aspects      candidate SLMs, these three models had the highest rankings
+of affected methods. Instead, this approach assumes LLM’s          among OLLMs with under 10 billion trained parameters in
+the RepoQA benchmark, which evaluates LLMs’ capability in            Diff EXplainer (FIDEX), a hybrid LLM-based approach to
+long-context code understanding tasks [51].                          produce a detailed explanation of a diff, highlighting all
+   Similar to our approach for OLLM selection in RQ1, we             differences between the pre- and post-commit versions of
+evaluated the candidate SLMs on class summarization, MMS,            affected Java files. FIDEX is a hybrid approach since it
+and software maintenance activity classification tasks. Initially,   leverages a deterministic solution to understand the changes in
+we selected the conversation-tuned CodeQwen1.5 7B due to its         a diff (C1) and uses an LLM based solution while explaining
+superior performance in generating the LLM-derived commit            the differences between the old and new versions (C2 & C3).
+context. However, after observing its output in an initial CMG          Specifically, since we observed the SLM’s inaccuracy in
+experiment, we noticed that the model often repeated the same        understanding the changes in a diff, we devised a determin-
+sentences to fill the allowed maximum tokens. While we could         istic solution to minimize the hallucinations by FIDEX in
+have used a repetition or frequency penalty to mitigate this         understanding the changes (C1). Particularly, we developed
+issue, best practice from the relevant research dictates that        a Python script named Diff Narrator. Given a commit diff,
+the model should not get penalized for reusing tokens [52].          Diff Narrator outputs a Diff Narrative, which is a numbered
+Hence, we used the second-best model, quantized instruction-         list of Change Items. Change Items are basic units of changes
+tuned Llama3 8B, for the remaining experiments without any           in a diff and can be either of the following cases: 1) Addition
+penalties.                                                           Chunk Consecutive lines with ‘+’ mark 2) Removal Chunk
+   CMG Experiments: Given the improved comprehensive-                Consecutive lines with ‘-’ mark 3) Replacement Chunk A
+ness achieved in RQ2 and the overall good performance of             Removal chunk immediately followed by an Addition chunk.
+our zero-shot prompting in RQ1, we experimented with the                To explain the differences between the old and the new
+selected SLM under zero-shot prompting using the enhanced            version of affected Java files (C2 & C3), FIDEX prompts
+LLM-derived commit context. However, the automated scores            an LLM. We adopted the role-playing prompting technique
+were considerably lower than those achieved by the selected          in FIDEX, which has been shown to outperform zero-shot
+OLLM. Given the identical commit context, we posit that              prompting in several reasoning benchmarks [56]. Specifically,
+the lower automated metrics are due to the model’s inability         FIDEX consists of two phases: Prompt Construction and
+to correctly and comprehensively understand the changes              Output Construction. Figure 2 illustrates the FIDEX approach
+introduced by the commit. Dong et al. found a similar issue in       as a conversation between the user and an LLM.
+learning-based CMG approaches by observing that their poor              In the Prompt Construction phase, we prepare the role
+quality lies in strong attention weights for marks (+/-/white        prompts to be passed to the LLM. The prompts start with
+spaces line prefixes) in a diff [53]. Nonetheless, they did not      a Role-Setting prompt [56], where we define the LLM as
+evaluate LLMs’ understanding of a git diff and its impact on         a senior Java developer and instruct it to answer questions
+the generated CM. Accordingly, to validate our hypothesis, we        factually and precisely. Following this, we include two rounds
+randomly sampled 38 commits and asked the selected SLM               of User-LLM interactions. In the first round, the user asks
+to explain the changes in the diff of those commits. Next,           the LLM to provide instructions on how to read a diff. The
+two authors independently evaluated the SLM’s answers and            LLM’s response includes predefined instructions for reading
+marked each answer as correct if all the changes in the diff         a diff. In the second round, the user asks the LLM to follow
+were correctly covered, otherwise incorrect. We found out that
+in 82% of the cases, the LLM’s response was not correct. The
+inter-rater agreement for this analysis study was 100%.                                         You are a senior Java developer. Answer my questions factually and
+                                                                                                precisely.
+   FIDEX: In light of these findings, we realized the necessity
+                                                                                                How can I read a git diff?
+                                                                          Prompt Construction
+
+
+
+
+of a diff augmentation approach that helps the SLM correctly
+understand the changes in a diff. This augmentation approach                                                          [Diff Reading Instructions]
+
+should address specific considerations. Firstly, it should be                                   Follow the instructed steps for the following diff:
+                                                                                                [Diff goes here]
+able to accurately comprehend all the changes that occurred
+in the diff without any errors (C1). Additionally, research                                                                  Diff Narrator
+suggests that explicit prompting boost the performance of
+LLMs in inferential reasoning tasks [54], such as ours, which                                                                [Diff Narrative]
+
+is inferring the changes in a diff during CMG. Hence, the
+                                                                          Output Construction
+
+
+
+
+                                                                                                Thank you! So, what are the differences between the old and new
+diff augmentation approach should be able to remove this                                        versions of each changed file?
+                                                                                                Be careful about the different statement types, e.g., Javadoc, method
+inference step for the SLM in the CMG task by explicitly                                        call, variable declaration, etc.
+                                                                                                Be mindful about the order of lines in the diff.
+stating the differences between the old and new versions (C2).                                  Be careful about any indentations or code style/formatting changes.
+Furthermore, relevant studies in CMG suggest that providing
+fine-grained details of the changes in a diff can boost the                                                                  Diff Explanation
+performance [55]. Therefore, the diff augmentation approach
+should provide details about the differences (C3).                   Fig. 2. Fine-grained Interactive Diff Explainer. Values wrapped in square
+   We did not find a similar approach that addresses these           brackets are hard-coded. Except the last message, other messages are fed into
+considerations.Therefore, we propose Fine-grained Interactive        the LLM’s memory.
+        diff --​git a/maven-​mboot2/src/main/java/jar/JarMojo.java b/maven-​
+        mboot2/src/main/java/jar/JarMojo.java
+                                                                                                                OMG                                    OMEGA
+        index 0ecfceb9a..c1cf57026 100644
+        --- a/maven-​mboot2/src/main/java/jar/JarMojo.java                                           Changed Methods and Classes               Changed Methods and Classes
+        +++ b/maven-​mboot2/src/main/java/jar/JarMojo.java
+        @@ -26,7 +26,7 @@ public class JarMojo
+                                                                                                                                            Documentation Removal      FIDEX
+                Map includes = new LinkedHashMap();
+
+        -       addDirectory( includes, "**/**", "**/package.html", "", basedir );                      MMS              Raw Diff              CMMS           Augmented Diff
+        +       addDirectory( includes, "**/**", "**/package.html,**/.svn/**", "", basedir );
+                                                                                                     Retrieval-​based Class Summary              Zero-​shot Class Summary
+                createJar( jarFile, includes );
+            }                                                                                      Software Maintenance Activity Type       Software Maintenance Activity Type
+
+                                                                                                  Relative Importance of Changed Files      Relative Importance of Changed Files
+        File maven-​mboot2/src/main/java/jar/JarMojo.java has been modified in this
+        commit.                                                                                           Linked Issues & PRs                       Linked Issues & PRs
+        Following changes have been made to the file:
+
+        1.
+        Following line(s)                                                                                  ReAct Prompting                         Zero-​shot Prompting
+        ```
+             addDirectory( includes, "**/**", "**/package.html", "", basedir );                                 GPT-4                       4-​bit Quantized Llama3 8B Instruct
+        ```
+        is replaced with with following line(s)
+        ```
+             addDirectory( includes, "**/**", "**/package.html,**/.svn/**", "", basedir );
+        ```                                                                                                    Fig. 4. Differences between OMG and OMEGA
+        Based on the provided diff, the differences between the old and new versions of the
+        JarMojo.java file are:
+
+        1. The line `addDirectory( includes, "**/**", "**/package.html", "", basedir );` has
+        been replaced with `addDirectory( includes, "**/**", "**/package.html,**/.svn/**",      using the selected SLM. Figure 4 highlights the differences
+        "", basedir );`.
+                                                                                                between OMG and our final CMG approach, OMEGA.
+        The change is in the third argument of the `addDirectory` method. The old version
+        includes only `**/package.html`, while the new version includes `**/package.html`
+        and `**/.svn/**`. This suggests that the new version of the code is including the                                             IV. R ESULTS
+        `.svn` directory in the package.
+                                                                                                  In this section, we address our research questions by pre-
+Fig. 3. Example of a diff, its Diff Narrative, and its FIDEX-generated diff                     senting the results of both automated and human evaluations.
+explanation using quantized Llama3 8B (From top to bottom). The highlighted
+parts show how diff explanation outlines the difference between the old and                     RQ1. Can an OLLM generate CMs comparable to a state-of-
+new version in fine detail.                                                                     the-art LLM (GPT-4)?
+                                                                                                   Automated Evaluation: To ensure the quality of the LLM-
+these instructions and describe all the changes in the input                                    derived commit context, similar to Li et al. [3], we evaluated
+diff. To generate the LLM’s response for this prompt, we use                                    the candidate OLLMs performance on class summarization,
+the Diff Narrative produced by Diff Narrator.                                                   MMS, and classifying software maintenance activity types. Ta-
+   Lastly, the Output Construction stage is where the final                                     ble I presents the results of automated evaluation of candidate
+interaction between the user and LLM takes place. The user                                      OLLMs in generating LLM-derived commit context. Among
+asks the LLM to describe the differences between the old                                        the candidate OLLMs, the quantized instruction-tuned Llama3
+and new versions of each affected file (C2), while considering                                  70B scored highest in classifying software maintenance activ-
+specific cautions to ensure accuracy and comprehensiveness.                                     ity type and class summarization, leading to its selection for
+The cautions are designed to warn the LLM about different                                       experiments in RQ1 and RQ2.
+fine-grained statement types (C3), such as Javadocs, method                                        As discussed in the previous section, we experimented with
+declarations, etc., to avoid confusion between documentation                                    ReAct and zero-shot prompting techniques to answer RQ1.
+and code changes [57]. Additionally, the LLM is instructed                                      Table II presents the automated evaluation results for these
+to be mindful of the order of changes to highlight reordering                                   two prompting approaches. Based on the automated scores,
+changes and to pay attention to the sequence of lines in the                                    using zero-shot prompting resulted in a BLEU score that
+diff. The final consideration is asking the LLM to differentiate                                was 2.18 times higher than that achieved by adopting ReAct.
+between code style or formatting changes, which helps identify                                  Therefore, we used the CMs generated through zero-shot
+stylistic changes and correctly differentiate between different                                 prompting technique in our first survey to assess their quality
+software maintenance activity types in the commit [3]. Figure                                   by practitioners.
+3 provides an example of a raw diff, the Diff Narrative                                            Human Evaluation: In our first survey, 10 practitioners
+produced by the Diff Narrator (in grey), and a diff explanation                                 participated. The CMs were randomly sampled using all-in-
+that is generated by the selected SLM through using the                                         context zero-shot prompting with the original OMG commit
+FIDEX.                                                                                          context. OLLM-generated CMs were preferred in 39% of re-
+   We augmented the raw diff with the FIDEX-generated diff                                      sponses, while OMG-generated CMs were selected as the over-
+explanation to observe its impact on the similarity of the gen-                                 all preferred CM in 29% of responses. In 52% of the responses,
+erated CMs to those generated by OMG. In addition, we used                                      the CM generated by the selected OLLM was perceived as
+the Diff Narrative as a diff augmentation to determine if the                                   more concise. Overall, there was no aspect in which OMG
+additional details provided by FIDEX help the SLM write CMs                                     was selected by the majority of responses over the selected
+more similar to those produced by OMG. Lastly, we conducted                                     OLLM (quantized instruction-tuned Llama3 70B). However,
+a final practitioner survey to measure the effectiveness of CMG                                 OLLM-generated CMs were selected in fewer responses in
+                                                                          TABLE I
+Automated Evaluation Results for Generating LLM-derived commit context. SMA stands for Software Maintenance Activity* . We used the value reported by
+                                 Li et al. to avoid incurring additional costs∆ . Bold models are the selected candidates.
+
+  Model                           Candidate For            Class Summarization                   Method Summarization                 SMA* Classification
+                                                   BLEU       METEOR      ROUGE-L             BLEU  METEOR ROUGE-L                       Accuracy
+  gpt-4-turbo-2024-04-09                            1.74        18.85            15.58        3.87        30.11          22.21                51%∆
+  CodeFuse-DeepSeek-33B               RQ1-2         2.09        17.07            16.81        15.50       38.11          37.36                35%
+  Deepseek-Coder 33B Instruct         RQ1-2         2.01        18.05            18.26         8.42       36.04          28.90                36%
+  OpenCodeInterpreter-DS-33B          RQ1-2         1.06        20.21            16.47        16.11       37.42          37.01                36%
+  Llama3 70B Instruct                 RQ1-2         2.51        20.58            18.26         9.64       35.75          30.66                50%
+  CodeQwen 1.5 7B Chat                   RQ3        2.16        20.05            18.57        19.46       38.91          39.58                37%
+  Mistral 7B Instruct v0.3               RQ3        1.58        17.59            15.17         9.90       34.70          31.59                34%
+  Llama3 8B Instruct                     RQ3        2.18        16.90            16.76        13.41       35.66          33.37                46%
+
+
+                                                                      TABLE II
+Automated Evaluation Results for RQ1 and RQ2 using instruction-tuned AWQ-quantized Llama3 70B. Before and after values for commit enhancements are
+                               separated by slash. Rows with bold context were used in the survey conducted for the RQ.
+
+  RQ      Prompt        Commit Context                                     Reference OMG                                    Reference Human
+                                                              BLEU           METEOR            ROUGE-L            BLEU         METEOR       ROUGE-L
+           ReAct        Same as OMG                            5.2               20.33            27.22           2.29              17.47            11.92
+   1
+          Zero-shot     Same as OMG                           11.36              30.37            31.46           1.26              17.39            10.03
+                        OMG - Documentation                10.54 / 14.12      29.84 / 35.78   27.64 / 32.76   1.05 / 1.09     14.98 / 17.04        7.59 / 8.76
+   2      Zero-shot     MMS replaced by CMMS               10.32 / 14.08      29.95 / 36.44   27.54 / 31.83   1.06 / 0.89     15.57 / 17.05        7.76 / 8.41
+                        Refined                            10.54 / 14.19      29.84 / 36.44   27.64 / 32.06   1.05 / 0.95     14.98 / 16.38        7.59 / 8.16
+
+
+
+terms of comprehensiveness (OLLM:25% of responses and                           mentation removal also led to similar improvement, although
+OMG:33%). This observation led to the formulation of RQ2,                       the BLEU score when comparing CMs to human-written ones
+which we addressed through LLM-derived commit context                           degraded by 16%. Given the effectiveness of each standalone
+enhancements.                                                                   enhancement, we combined them, resulting in a BLEU score
+                                                                                of 14.19 when compared to OMG, a 35% higher score than the
+       An OLLM can produce CMs that are comparable                              score achieved by CMs used for our first practitioner survey.
+       overall to those generated by a state-of-the-art LLM                         Human Evaluation: Our second survey was designed to
+       except in terms of comprehensiveness.                                    assess the effectiveness of our strategy to bridge the iden-
+                                                                                tified comprehensiveness gap in the first survey. Hence, 10
+RQ2. How can we bridge the comprehensiveness gap between                        participants compared 15 randomly sampled CMs that were
+the CMs produced by an OLLM and the CMs generated by a                          generated before the LLM-derived context enhancements with
+state-of-the-art LLM (GPT-4)?                                                   those generated by the enhanced context. Based on the survey
+                                                                                results, 71% of responses found the CM generated through the
+   Automated Evaluation: Table II presents the automated
+                                                                                enhanced context more comprehensive.
+evaluation results for our ablation study (See Section III), high-
+lighting the impact of each contextual refinement in bridging
+the identified comprehensiveness gap from our first survey.                          Replacing MMS with CMMS, along with a docu-
+Removing documentation from affected method and class                                mentation removal step before summarizing affected
+bodies significantly improved all automated scores, increasing                       methods and classes, mitigates the comprehensiveness
+the BLEU score of the CMs from 10.54 to 14.12, a 34%                                 gap.
+improvement. Replacing MMS with CMMS without docu-
+
+
+                                                                    TABLE III
+Automated Evaluation Results for RQ3 using instruction-tuned AWQ-quantized Llama3 8B. The last row presents the automated scores of OMEGA, which
+                                                               was used for survey 3.
+
+   Prompt      Commit Context      Diff Augmentation Technique                  Reference OMG                        Reference Human
+                                                                      BLEU       METEOR ROUGE-L               BLEU    METEOR      ROUGE-L
+                                             None                     10.78        31.18         28.16        0.86          14.72           7.38
+  Zero-shot           Refined            Diff Narrator                12.19        32.26         29.81        0.89          15.09           7.99
+                                    FIDEX (Used in OMEGA)             13.01        33.13         30.85        1.22          16.08           8.26
+RQ3. Can a smaller OLLM (SLM) produce CMs comparable                                                  Human Evaluation Results of OMEGA VS OMG
+                                                                                                                                                              OMEGA
+to a state-of-the-art LLM (GPT-4)?                                                     Rationality            52%             4%           44%                Identical
+                                                                                                                                                              OMG
+
+   Automated Evaluation: Similar to RQ1, we evaluated the                          Expressiveness          50%                     19%           31%
+candidate SLMs performance on class summarization, MMS,
+
+
+
+
+                                                                   Criterion
+and classifying software maintenance activity types. Table I                          Conciseness       38%          9%                  53%
+presents the automated scores achieved by each candidate
+                                                                               Comprehensiveness         41%                  26%               32%
+SLM in generating LLM-derived commit context. Although
+the quantized conversation-tuned CodeQwen 7B was the best                       Overall Preference        46%                  20%              34%
+performing model based on the automated scores, we chose                                         0%      20%        40%            60%         80%     100%
+the second best SLM, the quantized instruction-tuned Llama3                                                               Percentage
+
+8B, after observing the problem of repeated sentences by the
+                                                                                        Fig. 5. Human Evaluation Results of OMEGA VS OMG
+quantized conversation-tuned CodeQwen 7B in CMG (See
+previous section for details).
+   We present the automated scores for our experiments in          with human preferences[3]. To minimize our reliance on these
+RQ3 in Table III. As shown in the table, each augmen-              metrics, we used them solely as a preliminary step to ensure
+tation to the raw diff consistently improves all automated         the generated CMs’ similarity to OMG-written ones. The
+scores. Two key observations can be made from this table.          quality of the CMs were ultimately assessed by practitioners
+Firstly, the FIDEX-generated diff explanation enhances the         using state-of-the-art human evaluation metrics [3]. There is
+BLEU score when compared to human-written CMs by 42%.              a possibility that survey participants may have misunderstood
+Secondly, the difference between various diff augmentation         the human evaluation criteria when assessing the candidate
+approaches compared to the raw diff is more significant than       CMs. To mitigate this risk, we provided definitions for each
+the differences among these methods themselves. We posit that      human evaluation criterion at the beginning of the survey.
+this is because providing the Diff Narrative gives sufficient      Lastly, our choice of quantization method may have hampered
+context for simple diffs, and the CMs for those diffs do not       the selected model’s performance. However, among the exist-
+significantly change with the FIDEX approach. Nevertheless,        ing quantization methods at the time of conducting our study,
+appending the diff with our FIDEX-generated diff explanation       our selected approach was the one with the minimal impact
+improves the BLEU score by 21%, which is only 8% lower             on the model’s performance [35].
+than the score achieved by the selected OLLM without diff             Internal Validity To ensure that our results solely stem
+augmentation (RQ2).                                                from the contextual refinements we made and are not influ-
+   Human Evaluation: Our last survey aimed to evaluate the         enced by the selection of LLM inference parameters, we set
+performance of OMEGA by assessing the impact of augment-           the temperature to 0 and avoided any repetition or frequency
+ing commit diff with FIDEX-generated explanations compared         penalties. This approach makes the OLLMs’ responses repro-
+to OMG. A total of 22 practitioners participated in this survey.   ducible and deterministic.
+According to the findings, the selected SLM outperforms GPT-          External Validity Similar to OMG, our study is limited
+4 in generating CMs that meet practitioners’ expectations,         to Apache projects written in the Java programming language.
+except in conciseness. SLM-generated CMs were preferred            However, given the multilingual programming datasets used to
+in 46% of responses, while OMG-generated CMs were pre-             train our selected OLLMs, we posit that our results are gener-
+ferred in 34% of responses. Notably, the preference for SLM-       alizable to other programming languages as well. Additionally,
+generated CMs in all metrics, except conciseness, was higher       the choice of OLLM/SLMs may affect the generalizability
+than that for the quantized instruction-tuned Llama3 (OLLM).       of our findings. However, to mitigate this threat, we tested
+This highlights the effectiveness of the LLM-derived commit        our approach with multiple candidate OLLM/SLMs before
+context enhancements (RQ2) and the FIDEX-generated diff            selecting the best performing one.
+summaries (RQ3) in enabling a quantized OLLM to produce
+superior CMs compared to GPT-4.                                                                            VI. C ONCLUSION
+                                                                      This study investigated the feasibility of generating state-
+    Augmenting the commit diff with an explanation gen-            of-the-art CMs that meet practitioners’ expectations using
+    erated by FIDEX enables an SLM with just 0.005% of             OLLMs. Our results show that an OLLM can produce CMs
+    the trained parameters to outperform GPT-4 in CMG.             comparable to those generated by proprietary models, though
+                                                                   with poorer comprehensiveness performance. By refining the
+                                                                   LLM-derived commit context, we bridged this performance
+                 V. T HREATS TO VALIDITY
+                                                                   gap. Additionally, our findings demonstrate that even a smaller
+   We adopted measures to mitigate potential threats to the        LLM (SLM) can perform as well as, if not better, compared
+validity of our work, which we outline in this section.            to a large proprietary LLM or large OLLM.
+   Construct Validity Relying on automated machine transla-           Our findings encourage researchers to explore ways to
+tion metrics for CM evaluation has been shown not to align         carefully curate task-specific contextual information for LLMs
+to achieve better results rather than relying solely on larger               Systems, ser. HotCarbon ’23, New York, NY, USA:
+proprietary LLMs with poorly devised contexts. Our ap-                       Association for Computing Machinery, 2023.
+proach to generating high-quality CMs using an SLM offers             [14]   M. Ferreira, D. Gonçalves, M. Bigonha, and K. Ferreira,
+significant advantages for the industry. The lower hardware                  “Characterizing commits in open-source software,” in
+requirements of SLMs make them adaptable for companies                       Proceedings of the XXI Brazilian Symposium on Soft-
+and practitioners with limited computational resources and                   ware Quality, 2023.
+facilitate the avoidance of sharing sensitive information with        [15]   A. Faiz, S. Kaneda, R. Wang, et al., “LLMCarbon:
+external providers. We provide the source code and datasets                  Modeling the end-to-end Carbon Footprint of Large
+that were used in our experiments in the supplementary [33].                 Language Models,” Sep. 2023.
+                                                                      [16]   Y. Liu, S. Tao, W. Meng, et al., “Interpretable online
+                         R EFERENCES
+                                                                             log analysis using large language models with prompt
+ [1]   S. Rebai, M. Kessentini, V. Alizadeh, O. B. Sghaier, and              strategies,” in Proceedings of the 32nd IEEE/ACM Inter-
+       R. Kazman, “Recommending refactorings via commit                      national Conference on Program Comprehension, 2024,
+       message analysis,” Information and Software Technol-                  pp. 35–46.
+       ogy, vol. 126, p. 106 332, 2020.                               [17]   L. Zhong and Z. Wang, Can chatgpt replace stack-
+ [2]   Y. Tian, Y. Zhang, K.-J. Stol, L. Jiang, and H. Liu,                  overflow? a study on robustness and reliability of large
+       “What makes a good commit message?” In Proceed-                       language model code generation, 2024. arXiv: 2308 .
+       ings of the 44th International Conference on Software                 10335.
+       Engineering, 2022, pp. 2389–2401.                              [18]   X. Yin, C. Ni, and S. Wang, Multitask-based evaluation
+ [3]   J. Li, D. Faragó, C. Petrov, and I. Ahmed, “Only diff                of open-source llm on software vulnerability, 2024.
+       is not enough: Generating commit messages leveraging                  arXiv: 2404.02056.
+       reasoning and action of large language model,” Proc.           [19]   R. Pan, A. R. Ibrahimzada, R. Krishna, et al., “Lost
+       ACM Softw. Eng., vol. 1, no. FSE, Jul. 2024.                          in translation: A study of bugs introduced by large
+ [4]   D. M. Ziegler, N. Stiennon, J. Wu, et al., Fine-tuning                language models while translating code,” in Proceed-
+       language models from human preferences, 2020. arXiv:                  ings of the IEEE/ACM 46th International Conference
+       1909.08593.                                                           on Software Engineering, 2024.
+ [5]   OpenAI, J. Achiam, S. Adler, et al., “GPT-4 Technical          [20]   J. Liu, J. L. Tian, V. Daita, et al., “RepoQA: Evaluating
+       Report,” Tech. Rep., Mar. 2023.                                       Long Context Code Understanding,” Jun. 2024.
+ [6]   A. Eliseeva, Y. Sokolov, E. Bogomolov, Y. Golubev,             [21]   Llama 3 performance and cost benchmarks —
+       D. Dig, and T. Bryksin, “From commit message gen-                     Parseur®. [Online]. Available: https://parseur.com/blog/
+       eration to history-aware commit message completion,”                  blog-llama3-performance-cost.
+       in 2023 38th IEEE/ACM International Conference on              [22]   E. Shi, Y. Wang, W. Tao, et al., Race: Retrieval-
+       Automated Software Engineering (ASE), 2023, pp. 723–                  augmented commit message generation, 2022. arXiv:
+       735.                                                                  2203.02700.
+ [7]   GPT-4 - Wikipedia. [Online]. Available: https : / / en .       [23]   J. Dong, Y. Lou, Q. Zhu, et al., “Fira: Fine-grained
+       wikipedia.org/wiki/GPT-4.                                             graph-based code change representation for automated
+ [8]   S. Yao, J. Zhao, D. Yu, et al., “ReAct: Synergizing                   commit message generation,” in Proceedings of the
+       Reasoning and Acting in Language Models,” Oct. 2022.                  44th International Conference on Software Engineering,
+ [9]   Samsung Bans ChatGPT Among Employees After Sen-                       2022, pp. 970–981.
+       sitive Code Leak. [Online]. Available: https : / / tinyurl .   [24]   S. Liu, C. Gao, S. Chen, L. Y. Nie, and Y. Liu, “ATOM:
+       com/samsung-leaks.                                                    Commit Message Generation Based on Abstract Syntax
+[10]   Amazon’s Q has ‘severe hallucinations’ and leaks con-                 Tree and Hybrid Ranking,” IEEE Transactions on Soft-
+       fidential data in public preview, employees warn. [On-                ware Engineering, vol. 48, no. 5, pp. 1800–1817, 2022.
+       line]. Available: https://www.platformer.news/amazons-         [25]   W. Tao, Y. Wang, E. Shi, et al., “On the Evaluation of
+       q-has-severe-hallucinations/.                                         Commit Message Generation Models: An Experimental
+[11]   Y. Yao, J. Duan, K. Xu, Y. Cai, Z. Sun, and Y. Zhang,                 Study,” in 2021 IEEE International Conference on
+       “A survey on large language model (LLM) security and                  Software Maintenance and Evolution (ICSME), 2021,
+       privacy: The Good, The Bad, and The Ugly,” High-                      pp. 126–136.
+       Confidence Computing, vol. 4, no. 2, p. 100 211, 2024.         [26]   Y. He, L. Wang, K. Wang, Y. Zhang, H. Zhang, and
+[12]   OpenAI, Chatgpt, Accessed: 2024-07-28, 2024. [On-                     Z. Li, “COME: Commit Message Generation with Mod-
+       line]. Available: https : / / www. openai . com / research /          ification Embedding,” in Proceedings of the 32nd ACM
+       chatgpt.                                                              SIGSOFT International Symposium on Software Testing
+[13]   A. A. Chien, L. Lin, H. Nguyen, V. Rao, T. Sharma,                    and Analysis, ser. ISSTA 2023, 2023, pp. 792–803.
+       and R. Wijayawardana, “Reducing the Carbon Impact              [27]   Y. Zhang, Z. Qiu, K.-J. Stol, et al., “Automatic commit
+       of Generative AI Inference (today and in 2035),” in Pro-              message generation: A critical review and directions for
+       ceedings of the 2nd Workshop on Sustainable Computer
+       future work,” IEEE Transactions on Software Engineer-              Proceedings of the IEEE/ACM 46th International Con-
+       ing, vol. 50, no. 4, pp. 816–835, 2024.                            ference on Software Engineering, 2024.
+[28]   W. Tao, Y. Zhou, Y. Wang, H. Zhang, H. Wang, and W.         [43]   Meta Llama 3. [Online]. Available: https://llama.meta.
+       Zhang, “KADEL: Knowledge-Aware Denoising Learn-                    com/llama3/.
+       ing for Commit Message Generation,” ACM Trans.              [44]   D. Guo, Q. Zhu, D. Yang, et al., Deepseek-coder: When
+       Softw. Eng. Methodol., vol. 33, no. 5, Jun. 2024.                  the large language model meets programming – the rise
+[29]   X. Hou, Y. Zhao, Y. Liu, et al., Large language models             of code intelligence, 2024. arXiv: 2401.14196.
+       for software engineering: A systematic literature review,   [45]   T. Zheng, G. Zhang, T. Shen, et al., Opencodeinter-
+       2024. arXiv: 2308.10620.                                           preter: Integrating code generation with execution and
+[30]   C. Munley, A. Jarmusch, and S. Chandrasekaran,                     refinement, 2024. arXiv: 2402.14658.
+       Llm4vv: Developing llm-driven testsuite for compiler        [46]   M. Xing, R. Zhang, H. Xue, Q. Chen, F. Yang, and
+       validation, 2024. arXiv: 2310.04963.                               Z. Xiao, Understanding the weakness of large language
+[31]   M. Geng, S. Wang, D. Dong, et al., “Large language                 model agents within a complex android environment,
+       models are few-shot summarizers: Multi-intent com-                 2024. arXiv: 2402.06596.
+       ment generation via in-context learning,” in Proceedings    [47]   P. Liu, W. Yuan, J. Fu, Z. Jiang, H. Hayashi, and
+       of the IEEE/ACM 46th International Conference on                   G. Neubig, Pre-train, prompt, and predict: A system-
+       Software Engineering, 2024.                                        atic survey of prompting methods in natural language
+[32]   M. Geng, S. Wang, D. Dong, et al., “Large language                 processing, 2021. arXiv: 2107.13586 [cs.CL].
+       models are few-shot summarizers: Multi-intent com-          [48]   Z. Song, X. Shang, M. Li, R. Chen, H. Li, and S. Guo,
+       ment generation via in-context learning,” in Proceedings           “Do not have enough data? an easy data augmentation
+       of the IEEE/ACM 46th International Conference on                   for code summarization,” in 2022 IEEE 13th Interna-
+       Software Engineering, 2024.                                        tional Symposium on Parallel Architectures, Algorithms
+[33]   OMEGA Repository. [Online]. Available: https://github.             and Programming (PAAP), 2022, pp. 1–6.
+       com/aaron-imani/omega.                                      [49]   Q. Team, Code with codeqwen1.5, Apr. 2024. [Online].
+[34]   J. Dai, GPU-Benchmarks-on-LLM-Inference. [Online].                 Available: https://qwenlm.github.io/blog/codeqwen1.5/.
+       Available: https : / / github . com / XiongjieDai / GPU -   [50]   A. Q. Jiang, A. Sablayrolles, A. Mensch, et al., Mistral
+       Benchmarks-on-LLM-Inference.                                       7b, 2023. arXiv: 2310.06825.
+[35]   J. Lin, J. Tang, H. Tang, et al., “AWQ: Activation-         [51]   J. Liu, J. L. Tian, V. Daita, et al., Repoqa: Evaluating
+       aware Weight Quantization for LLM Compression and                  long context code understanding, 2024. arXiv: 2406 .
+       Acceleration,” Jun. 2023.                                          06025.
+[36]   W. Kwon, Z. Li, S. Zhuang, et al., “Efficient memory        [52]   J. A. Galindo, A. J. Dominguez, J. White, and D. Bena-
+       management for large language model serving with                   vides, “Large language models to generate meaningful
+       pagedattention,” in Proceedings of the ACM SIGOPS                  feature model instances,” in Proceedings of the 27th
+       29th Symposium on Operating Systems Principles,                    ACM International Systems and Software Product Line
+       2023.                                                              Conference - Volume A, 2023, pp. 15–26.
+[37]   LangChain. [Online]. Available: https://www.langchain.      [53]   J. Dong, Y. Lou, D. Hao, and L. Tan, “Revisiting
+       com/.                                                              learning-based commit message generation,” in 2023
+[38]   C. Wohlin, “Guidelines for snowballing in systematic               IEEE/ACM 45th International Conference on Software
+       literature studies and a replication in software en-               Engineering (ICSE), 2023, pp. 794–805.
+       gineering,” in Proceedings of the 18th International        [54]   S. R. Moghaddam and C. J. Honey, Boosting theory-
+       Conference on Evaluation and Assessment in Software                of-mind performance in large language models via
+       Engineering, 2014.                                                 prompting, 2023. arXiv: 2304.11490.
+[39]   QuestionPro. [Online]. Available: https : / / www .         [55]   C. Wang, L. Zhang, and X. Zhang, “Multi-grained
+       questionpro.com.                                                   contextual code representation learning for commit mes-
+[40]   J. Liu, C. S. Xia, Y. Wang, and L. ZHANG, “Is Your                 sage generation,” Information and Software Technology,
+       Code Generated by ChatGPT Really Correct? Rigorous                 vol. 167, p. 107 393, 2024.
+       Evaluation of Large Language Models for Code Gen-           [56]   A. Kong, S. Zhao, H. Chen, et al., Better zero-shot
+       eration,” in Advances in Neural Information Processing             reasoning with role-play prompting, 2024. arXiv: 2308.
+       Systems, vol. 36, 2023, pp. 21 558–21 572.                         07702.
+[41]   L. Ben Allal, N. Muennighoff, L. Kumar Umapathi,            [57]   L. Fan, J. Liu, Z. Liu, D. Lo, X. Xia, and S. Li,
+       B. Lipkin, and L. von Werra, A framework for the                   Exploring the capabilities of llms for code change
+       evaluation of code generation models, https : / / github.          related tasks, 2024. arXiv: 2407.02824.
+       com/bigcode-project/bigcode-evaluation-harness, 2022.
+[42]   X. Du, M. Liu, K. Wang, et al., “Evaluating large
+       language models in class-level code generation,” in
+

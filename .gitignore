@@ -1,0 +1,16 @@
+# cloned upstream repo (has its own .git; pull/diff there, not here)
+omega/
+
+# local python env
+.venv/
+__pycache__/
+*.pyc
+
+# regenerable derived data (keep figures + FINDINGS.md tracked)
+analysis/out/*.csv
+
+# cached AIDev parquet projections (re-downloadable from HuggingFace)
+analysis/out/aidev_cache/
+
+# downloaded AIDev dataset + derived exports (re-creatable via analysis/aidev_download.py + aidev_build.py)
+/data/aidev/

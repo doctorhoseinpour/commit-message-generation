@@ -1,0 +1,796 @@
+                                            Evaluating Generated Commit Messages with Large Language
+                                                                    Models
+                                                            Qunhong Zeng                                                  Yuxia Zhang∗                                      Zexiong Ma
+                                                  Beijing Institute of Technology                              Beijing Institute of Technology                          Peking University
+                                                           Beijing, China                                               Beijing, China                                   Beijing, China
+                                                    qunhongzeng@bit.edu.cn                                           yuxiazh@bit.edu.cn                             mazexiong@stu.pku.edu.cn
+
+                                                                  Bo Jiang                                               Ningyuan Sun                                      Klaas-Jan Stol
+                                                            ByteDance                                                  ByteDance                                      University College Cork
+                                                        Shenzhen, China                                              Shenzhen, China                                       Cork, Ireland
+                                                  jiangbo.jacob@bytedance.com                                  sunningyuan@bytedance.com                                   k.stol@ucc.ie
+arXiv:2507.10906v1 [cs.SE] 15 Jul 2025
+
+
+
+
+                                                                                            Xingyu Mou                                               Hui Liu
+                                                                                Beijing Institute of Technology                          Beijing Institute of Technology
+                                                                                         Beijing, China                                           Beijing, China
+                                                                                     xingyum@bit.edu.cn                                        liuhui08@bit.edu.cn
+
+                                         Abstract                                                                                    Keywords
+                                         Commit messages are essential in software development as they                               Commit Message Generation, Commit Message Quality, Metrics,
+                                         serve to document and explain code changes. Yet, their quality                              Large Language Models (LLMs), Evaluation
+                                         often falls short in practice, with studies showing significant pro-                        ACM Reference Format:
+                                         portions of empty or inadequate messages. While automated com-                              Qunhong Zeng, Yuxia Zhang, Zexiong Ma, Bo Jiang, Ningyuan Sun, Klaas-
+                                         mit message generation has advanced significantly, particularly                             Jan Stol, Xingyu Mou, and Hui Liu. 2026. Evaluating Generated Commit
+                                         with Large Language Models (LLMs), the evaluation of generated                              Messages with Large Language Models. In 48th International Conference
+                                         messages remains challenging. Traditional reference-based auto-                             on Software Engineering (ICSE ’26), April 12–18, 2026, Rio de Janeiro, Brazil.
+                                         matic metrics like BLEU, ROUGE-L, and METEOR have notable                                   ACM, New York, NY, USA, 12 pages. https://doi.org/xxx
+                                         limitations in assessing commit message quality, as they assume a
+                                         one-to-one mapping between code changes and commit messages,                                1     Introduction
+                                         leading researchers to rely on resource-intensive human evalua-                             Commit messages serve as a communication medium between de-
+                                         tion. This study investigates the potential of LLMs as automated                            velopers to document code changes, and are integral to software
+                                         evaluators for commit message quality. Through systematic experi-                           development with version control systems [6]. A high-quality com-
+                                         mentation with various prompt strategies and state-of-the-art LLMs,                         mit message should contain two elements: the ‘What,’ a summary
+                                         we demonstrate that LLMs combining Chain-of-Thought reasoning                               of what changed, and the ‘Why’: the rationale behind these changes.
+                                         with few-shot demonstrations achieve near human-level evaluation                            These two elements help developers to quickly grasp code changes
+                                         proficiency. Our LLM-based evaluator significantly outperforms                              without having to dive too much into implementation details and
+                                         traditional metrics while maintaining acceptable reproducibility,                           the commit history to understand the reason behind specific code
+                                         robustness, and fairness levels despite some inherent variability.                          changes [23, 41].
+                                         This work conducts a comprehensive preliminary study on using                                  Despite the generally acknowledged importance of clear com-
+                                         LLMs for commit message evaluation, offering a scalable alternative                         mit messages, developers may fail to write high-quality messages
+                                         to human assessment while maintaining high-quality evaluation.                              because of tight deadlines or a lack of motivation [33]. This mis-
+                                                                                                                                     match between best practices and reality is underscored by prior
+                                         CCS Concepts                                                                                findings that over 14% of commit messages in SourceForge-hosted
+                                         • Software and its engineering → Collaboration in software                                  projects were empty [12], while nearly 44% of commit messages
+                                         development; Programming teams.                                                             in high-activity open source projects demanded significant quality
+                                                                                                                                     improvements [41]. These gaps in commit message quality pose
+                                         ∗ Corresponding authors                                                                     considerable risks to project sustainability, as incomplete or poorly
+                                                                                                                                     written messages hinder effective collaboration and complicate code
+                                         Permission to make digital or hard copies of all or part of this work for personal or       comprehension [41]. Consequently, researchers have invested sub-
+                                         classroom use is granted without fee provided that copies are not made or distributed       stantial efforts in automating commit message generation (CMG)
+                                         for profit or commercial advantage and that copies bear this notice and the full citation
+                                         on the first page. Copyrights for third-party components of this work must be honored.      to reduce developers’ workload while improving the overall quality
+                                         For all other uses, contact the owner/author(s).                                            of commit messages.
+                                         ICSE ’26, Rio de Janeiro, Brazil                                                               Recently, significant advances have been made in automatic CMG
+                                         © 2026 Copyright held by the owner/author(s).
+                                         ACM ISBN xxx                                                                                [10, 27, 31–33, 49], evolving from early rule-based approaches to
+                                         https://doi.org/xxx                                                                         leveraging Large Language Models (LLMs) [24, 50, 52]. Researchers
+ICSE ’26, April 12–18, 2026, Rio de Janeiro, Brazil                                                                                  Zeng et al.
+
+
+typically evaluate the quality of these approaches using reference-       to enhance LLMs’ zero-shot learning performance. We systemat-
+based automatic metrics, including BLEU [34], ROUGE-L [25], and           ically examine combinations of different prompting techniques,
+METEOR [3]. These reference-based metrics evaluate generated              including Chain-of-Thought reasoning (providing structured eval-
+messages by computing their textual similarity with developer-            uation steps) [20], few-shot demonstrations [42], and alternative
+written reference messages. However, this approach has three sig-         scoring approaches (unified multi-dimensional assessment within a
+nificant limitations. First, evaluation scores become unreliable when     single prompt versus separate evaluation of individual dimensions).
+reference messages are of lower quality than generated ones. Sec-         Our experiments use multiple state-of-the-art LLMs, including pro-
+ond, these metrics capture textual rather than semantic similarities,     prietary model GPT-4 [1] and open-source ones (Llama 3.3 [11],
+failing to recognize messages that convey the same meaning but            Qwen 2.5 [51], QwQ [40]). The experimental results reveal that
+using different expressions. Third, different developers may write        an LLM-based evaluator with an appropriate prompting strategy
+semantically distinct yet equally valid commit messages for the           correlates highly with human evaluators, indicating comparable
+same diff. For example, to summarize changes in a commit, while           performance in commit message evaluation.
+some developers might compare implementation alternatives, oth-              Since LLM-based evaluators exhibit comparable evaluation per-
+ers might focus on describing the functionality [41]. In such cases,      formance to human developers’ assessments, it is of interest to
+generated messages might effectively describe code changes but re-        explore how LLM-based evaluators compare with traditional au-
+ceive low scores due to limited textual or semantic overlap with the      tomatic evaluation metrics commonly used in the CMG literature.
+developer-written reference message. These limitations have been          Thus, we ask RQ2: What is the performance of the LLM-based
+acknowledged, and researchers have incorporated human evalua-             evaluator compared to automatic evaluation metrics? We
+tion to provide more comprehensive assessments [10, 24, 38, 45].          implemented the optimal prompt strategy from RQ1 as our LLM-
+For instance, Li et al. [24] evaluated commit messages across four        based evaluator. Our comparison encompasses both established
+dimensions: Comprehensiveness (how good commit messages de-               metrics from CMG literature (BLEU [34], ROUGE-L [25], METEOR
+scribe a summary of what has been changed), Rationality (how              [3], CIDEr [44]) and widely-adopted NLP metrics previously unex-
+good commit messages provide a logical explanation for the code           plored in commit message generation, BERTScore [53] and SBERT
+changes), Conciseness, and Expressiveness. They found that their          (Sentence BERT) [35]. Analysis of Spearman [39] and Kendall [19]
+approach scored lower than the baseline on BLEU and ROUGE-L               correlation coefficients reveals that the LLM-based evaluator out-
+metrics, but performed better in human evaluation. Again, this            performs traditional automatic metrics in commit message quality
+reveals that the widely used reference-based metrics may be unreli-       assessment by a large margin, demonstrating superior alignment
+able in the evaluation of generated commit message.                       with human evaluation. Through thematic analysis [9], we further
+   Although human evaluation remains the gold standard for assess-        investigate the underlying factors contributing to the limited corre-
+ing commit message quality, human evaluation is time-consuming,           lation between commonly used reference-based metrics and human
+resource-intensive, and therefore lacks scalability. Reproducibility      evaluation.
+is also challenging due to evaluator availability and consistency            Despite demonstrating comparable performance to human evalu-
+issues. Recent advances in generative AI technology [7, 29] have          ators and outperforming traditional widely-used metrics by a large
+demonstrated the effectiveness of LLMs in evaluating natural lan-         margin, LLMs’ non-deterministic behavior in commit message eval-
+guage processing (NLP) tasks that require diversity and creativity,       uation raises stability concerns. We sought to investigate three
+such as open-ended story generation [7] and dialogue generation           common concerns about reproducibility, robustness, and fairness.
+[29]. These promising results suggest the potential of using LLMs         Thus, we ask RQ3: Can the performance of the LLM-based eval-
+to evaluate generated commit messages, thereby overcoming the             uators keep stable? Reproducibility examines evaluation stability
+limitations associated with human evaluation. To the best of our          for identical inputs by analyzing scoring consistency across multi-
+knowledge, how LLMs perform in evaluating commit messages, and            ple evaluations with controlled temperature settings. Robustness
+whether they are comparable to human evaluators, remain open              assesses stability across semantically equivalent commit messages
+questions. Thus, this paper presents the results of the first empirical   with different expressions. Fairness investigates potential biases
+investigation of LLM-based evaluation of commit messages, guided          in LLM-based evaluators. While LLMs exhibit some scoring vari-
+by three research questions.                                              ability, they demonstrate acceptable reproducibility and robustness
+   First, we investigated whether LLM-based evaluators can per-           without significant discriminatory bias.
+form comparably to human evaluators in assessing commit mes-                 The main contributions of this work are as follows:
+sages. Thus, we ask RQ1: Are LLM-based evaluators compa-
+rable to human evaluators in commit message evaluation?
+We leverage an LLM-based evaluator to assess commit messages                 (1) We present the first investigation of utilizing LLMs for com-
+and use Spearman [39] and Kendall [19] correlation coefficients                  mit message quality evaluation, exploring effective imple-
+to evaluate the correlation between the LLM-based evaluator and                  mentation strategies and demonstrating strong correlations
+human developers. Apart from directly prompting LLMs to perform                  with human developer assessments.
+the commit message evaluation task, utilizing their zero-shot in-            (2) We demonstrate that the LLM-based evaluator significantly
+context learning capability through carefully constructed prompts                outperforms widely used reference-based automatic metrics.
+that incorporate evaluation task descriptions, assessment criteria,          (3) We conduct a comprehensive stability analysis of LLM-based
+and target examples, we also explore various prompting strategies                commit message evaluation, examining its reproducibility,
+                                                                                 robustness, and fairness.
+Evaluating Generated Commit Messages with Large Language Models                                       ICSE ’26, April 12–18, 2026, Rio de Janeiro, Brazil
+
+
+   We provide a replication package to facilitate reproducibility and       BLEU is a widely adopted precision-based metric. It calculates
+future work: https://anonymous.4open.science/r/4k8asu.                   the precision for different n-gram lengths (typically 1-gram to 4-
+                                                                         gram) and then takes a weighted geometric average of these preci-
+2     Background                                                         sion scores.
+In this section, we first introduce the task and related works of com-      ROUGE comprises a series of variant metrics [25]. The two most
+mit message generation in Sec. 2.1. Next, we discuss two widely used     frequently used variants are ROUGE-N and ROUGE-L. ROUGE-N
+evaluation methodologies in commit message generation research:          measures the n-gram recall between the generated and reference
+automatic metrics evaluation (Sec. 2.2) and human evaluation (Sec.       messages, whereas ROUGE-L computes the length of the longest
+2.3). Finally, Sec. 2.4 presents background on LLMs and techniques       common subsequence. ROUGE-L is widely used in commit message
+for enhancing their zero-shot learning capabilities.                     generation literature.
+                                                                            METEOR is an evaluation metric based on the harmonic mean of
+                                                                         unigram precision and recall, with additional linguistic features like
+2.1    Commit Message Generation
+                                                                         stemming, synonym matching, and word order [3]. In calculating
+Commit message generation (CMG) is an automated software engi-           precision and recall, METEOR considers not only exact unigram
+neering task that aims to generate descriptive and informative com-      matches but also stem matching and synonymy matching.
+mit messages for code changes in version control systems. While             CIDEr is an evaluation metric designed initially for image cap-
+most CMG approaches generate messages based primarily on code            tion evaluation [44], which has been introduced to evaluate commit
+diffs (changes between two versions of code), some incorporate           message quality by Shi et al. [38]. It measures the similarity between
+additional inputs such as related issues and pull requests. Existing     generated and reference commit messages using TF-IDF weighted
+CMG approaches can be categorized into four types: rule-based,           n-gram matching.
+retrieval-based, learning-based, and hybrid approaches [55].
+    Rule-based approaches [5, 8, 37] rely on predefined patterns to      2.3    Human Evaluation for CMG
+analyze code modifications. When changes match these patterns,
+corresponding template-based messages are generated. However,            As we argued in Sec. 1, automatic reference-based evaluation met-
+these methods have limited capability to explain the rationale be-       rics may not adequately assess the quality of generated commit
+hind changes and are inflexible if modifications can not be aligned      messages, because developers may write semantically distinct yet
+with the predefined patterns. Retrieval-based approaches [14, 30]        equally valid commit messages for the same diff. Consequently,
+identify similar code changes in existing datasets, then adopt their     several studies [5, 8, 10, 17, 24, 28, 30, 31, 37, 38, 47] have incor-
+corresponding developer-written messages. Their effectiveness de-        porated human evaluation for further quality assessment. Early
+pends heavily on the similarity search algorithm. Moreover, even         approaches such as NNGen [30], ContextNMT [31], and FIRA [10]
+seemingly similar code changes may not justify identical commit          used a 5-point scale for developers to rate the semantic similarity
+messages when the underlying context differs. Learning-based ap-         between generated messages and their references, while CmtGEN
+proaches [10, 17, 27, 31–33, 49] frame CMG as a machine translation
+task, employing various methods to represent code changes. For in-       Table 1: Overview of evaluation metrics used in commit mes-
+stance, CoreGen [33] utilizes a transformer architecture to represent    sage generation approaches
+code changes as token sequences. FIRA [10] performs fine-grained
+graph representation by parsing the Abstract Syntax Tree for each
+change hunk, utilizing both edit operations and sub-tokens. Finally,                                         Automatic
+                                                                          Approach                                                          Human
+hybrid approaches [24, 28, 38, 47] combine retrieval-based and                                  BLEU ROUGE METEOR CIDEr
+learning-based methods. For example, RACE [38] retrieves similar
+                                                                          DeltaDoc [5]                                                         ✓
+commits based on code change similarity and incorporates both
+                                                                          ChangeScribe [8]                                                     ✓
+retrieved code changes and messages into the generation process.
+                                                                          AutoSumCC [37]                                                       ✓
+OMG [24] enhances generation by retrieving related Pull Request
+titles and issue reports as additional context, combining these with      NNGen [30]              ✓                                            ✓
+code changes and utilizing GPT4 for message generation, achieving         LogGen [14]             ✓
+state-of-the-art performance.
+                                                                          CmtGen [17]             ✓                                            ✓
+    The quality of generated messages in prior studies is evaluated
+                                                                          NMT [32]                ✓
+through two primary methods: automatic metrics evaluation and
+                                                                          ContextNMT [31]         ✓                      ✓                     ✓
+human evaluation. Table 1 summarizes these evaluation methods.
+                                                                          CODISUM [49]            ✓                      ✓
+                                                                          PtrGNCMsg [27]          ✓        ✓
+2.2    Automatic Metrics Evaluation for CMG                               CoreGen [33]            ✓        ✓             ✓
+Among prior CMG studies, four automatic metrics have been used            FIRA [10]               ✓        ✓             ✓                     ✓
+to evaluate the quality of generated commit messages: BLEU [34],
+                                                                          RACE [38]               ✓        ✓             ✓           ✓         ✓
+ROUGE [25], METEOR [3], and CIDEr [44]. This section briefly in-
+                                                                          CoRec[47]               ✓        ✓             ✓                     ✓
+troduces these metrics since they are widely used and the formulas
+                                                                          ATOM [28]               ✓        ✓             ✓                     ✓
+have been well documented. We provide a detailed introduction in
+                                                                          OMG [24]                ✓        ✓             ✓                     ✓
+our online appendix [2].
+ICSE ’26, April 12–18, 2026, Rio de Janeiro, Brazil                                                                                      Zeng et al.
+
+
+[17] adopted an 8-point scale, where higher scores indicate greater         exemplars in the prompt. CoT simulates human problem-solving
+similarity to the reference messages.                                       processes by incorporating step-by-step logical deductions. This
+    Although human developers can understand semantic similar-              approach includes not only the problem description in the prompt
+ities between different messages, reference-based evaluation ap-            but also guides the model to generate intermediate reasoning steps,
+proaches have inherent limitations. Developers may compose dif-             forming a logical chain from the problem to its solution to enhance
+ferent yet equally valid messages for the same code changes [41],           target task performance.
+making similarity to the reference insufficient for evaluation. Recent         In this study, we employ various state-of-the-art LLMs includ-
+works have shifted toward multi-dimensional assessment using 5-             ing GPT-4 [1], Llama-3.3-70B-Instruct [11], Qwen2.5-72B-Instruct
+point Likert scales without references. For instance, CoRec [47]            [51], and QwQ-32B [40]. Among these, QwQ-32B is a lightweight
+evaluates messages along three dimensions: relevance, usefulness,           reasoning model (comprising only 32 billion parameters) similar to
+and adequacy. Similarly, RACE [38] and HORDA [46] assess infor-             DeepSeek-R1 [13], which is trained to provide a reasoning process
+mativeness, conciseness, and expressiveness, while OMG analyzed             before delivering task answers to improve problem-solving per-
+existing human evaluation metrics and consolidated them into four           formance. We test these models with different prompting strategy
+dimensions: comprehensiveness (the effectiveness of describing code         combinations to evaluate their capabilities in assessing commit
+changes, i.e., What), rationality (the quality of explaining change         message quality.
+rationale, i.e., Why), conciseness, and expressiveness [24].
+    Among these dimensions, conciseness and expressiveness focus            3     Dataset
+on linguistic quality, where current generation methods demon-              We constructed a benchmark dataset comprising code changes,
+strate strong performance. For instance, Wang et al. [46] reports           developer-written commit messages, and corresponding generated
+that RACE [38] achieves average scores of 4.86 and 4.82 out of 5 in         commit messages derived from the code changes. For each commit,
+these aspects, respectively. In light of these high scores, and con-        both the developer-written and generated messages were evaluated
+sidering that our study requires a larger annotation volume than            by human developers. This section describes our data selection and
+[46], we focus on content-oriented metrics and exclude language             human evaluation protocol.
+quality. According to Tian et al. [41], commit message quality fun-
+damentally comprises What and Why. The evaluation metrics of                3.1     Data Preparation
+OMG [24] align with this definition of a good commit message,
+                                                                            3.1.1 Sample. Given the resource-intensive nature of human eval-
+where comprehensiveness and rationality can be seen as specific
+                                                                            uation and the complexity of recruiting annotators proficient in
+sub-dimensions of informativeness. Therefore, this study’s human
+                                                                            multiple programming languages, we sought to balance data di-
+evaluation specifically targets these two fundamental aspects of
+                                                                            versity with feasibility by focusing on two widely used languages:
+commit message content quality: What and Why.
+                                                                            Python and Java. Our data source is the CommitBench dataset [36],
+                                                                            which considers redistribution licenses and enforces various quality
+2.4      Large Language Models                                              filters, including removing bot-generated messages and privacy-
+                                                                            sensitive content. We randomly sampled 200 Python commits and
+Large Language Models (LLMs) harness billions of parameters and
+                                                                            200 Java commits from CommitBench_long1 , which uses an ex-
+are pre-trained on extensive natural language corpora. While pro-
+                                                                            tended token limit of 2,048 instead of the default 5122 , as Zhang et
+prietary models like GPT-4 [1] initially dominated the field, recent
+                                                                            al. [55] found a median count of 632 tokens in diffs. Since our eval-
+open source alternatives such as the DeepSeek family [26], Qwen
+                                                                            uation mainly focuses on commit message content, we excluded
+series [51], and LLaMA variants [11] have demonstrated compara-
+                                                                            auxiliary information such as issue links and other URLs. While
+ble capabilities, gradually narrowing the performance gap across
+                                                                            CommitBench attempts to sanitize issue references by replacing
+various benchmarks such as coding. These models have been widely
+                                                                            GitHub issue tags with the label <I>, this approach is limited to
+adopted in software engineering tasks, such as code generation [18]
+                                                                            GitHub’s issue format and does not address references from other
+and also commit message generation [24]. Built on multi-layer trans-
+                                                                            issue tracking platforms or custom issue tags. Additionally, some
+former architectures [43], these models have shown that scaling,
+                                                                            personal names or other privacy-sensitive data remained in the
+either through increased model parameters or expanded training
+                                                                            dataset. To this end, we manually reviewed and processed each
+data, unlocks remarkable abilities in tackling complex tasks [56].
+                                                                            sampled developer-written message by:
+LLMs exhibit exceptional performance on unseen tasks, allowing
+them to perform tasks given only instructions without task-specific             (1) Removing issue tags (both CommitBench’s <I> replacements
+training effectively; this kind of ability is called zero-shot in-context           and unprocessed custom issue tags) and URLs.
+learning [7].                                                                   (2) Eliminating personal names and email addresses.
+   Various techniques exist to enhance LLMs’ zero-shot in-context               (3) Excluding revert commits (replacing them with newly sam-
+learning performance. One common approach involves additional                       pled non-revert commits).
+training or fine-tuning on target tasks, which requires appropriate
+                                                                            3.1.2 Generate Messages for the Sampled Commits. To address RQ2,
+available data and computational resources. Instead of further train-
+                                                                            we aim to compare LLM-based evaluators with commonly used
+ing, LLMs’ in-context learning capabilities can be improved through
+                                                                            automatic reference-based metrics, such as METEOR and ROUGE.
+prompting strategies, such as few-shot learning [4] or chain of
+thought (CoT) reasoning [48]. Few-shot learning enhances model              1 https://huggingface.co/datasets/Maxscha/commitbench_long
+
+performance on specific tasks by providing a few input-output               2 https://huggingface.co/datasets/Maxscha/commitbench
+Evaluating Generated Commit Messages with Large Language Models                                             ICSE ’26, April 12–18, 2026, Rio de Janeiro, Brazil
+
+
+Thus, we need to prepare generation messages for the 400 selected         What and Why scores for each commit message were computed by
+commits. To ensure a comprehensive evaluation of the metrics’ abil-       averaging all volunteers’ rating scores.
+ity to discriminate messages with diverse qualities, we intentionally
+introduced quality variation in the generated messages. Previous
+work that used LLMs for commit message generation [24, 50, 52]                         V1   1.00 0.64 0.63 0.65 0.67 0.67
+shows that models of different sizes can exhibit varying capabili-
+ties. Therefore, we employed three LLMs of different scales: GPT-4                     V2   0.68 1.00 0.69 0.65 0.73 0.72
+[1], Llama-3.3-70B-Instruct [11], and Qwen-2.5-14B-Instruct [51],
+with each model generating one-third of the commit messages.
+However, our preliminary annotation results showed that most
+                                                                                       V3   0.65 0.78 1.00 0.67 0.71 0.63
+LLM-generated messages received high scores (≥ 3) on the What
+dimension. To ensure a wide quality range in our benchmark, we                         V4   0.65 0.67 0.66 1.00 0.70 0.62
+deliberately instructed the models to generate poor-quality com-
+mit messages for 20% of randomly selected samples. Details of the                      V5   0.74 0.78 0.78 0.67 1.00 0.66
+implementation and prompts are available in the appendix [2].
+
+3.2    Human Evaluation                                                                V6   0.61 0.68 0.62 0.66 0.69 1.00
+The human evaluation focuses on two fundamental dimensions of                                V1      V2       V3        V4       V5       V6
+commit message content quality: What and Why. The definitions
+of these two dimensions are [24, 41]:                                     Figure 1: Spearman Correlation Coefficient of Volunteers,
+   (1) What: How well the commit message accurately captures              the upper triangle (blue) represents What, the lower triangle
+       the changes made in the code.                                      (green) represents Why
+   (2) Why: How well the commit message explains the rationale
+       behind making the change.
+                                                                          3.3     Implementation Details
+   We recruited six volunteers, each with over five years of soft-
+ware development experience and Python and Java programming               We used various LLMs in our experiments. For the proprietary
+proficiency. From our dataset of 400 commits, each code change            model GPT-4 (gpt-4-0613), we utilized the Azure API to send re-
+was associated with two commit messages: one written by the               quests. For open source models, we deployed the backend using
+original developer and one generated by an LLM. Similar to pre-           vLLM [22] on a cluster of 8x NVIDIA A100 40GB GPUs. Based on
+vious work [10, 24, 31, 38], we used a 5-point Likert scale (0 for        empirical performance evaluation of different temperature settings
+poor, 1 for marginal, 2 for acceptable, 3 for good, and 4 for excel-      (detailed in Sec. 6.1), we set the temperature parameter at 0.25 for
+lent). To ensure the reliability and consistency of the evaluation,       proprietary models and 0 for open-source models. The top_p pa-
+we conducted a three-stage annotation process. First, in the pilot        rameter remained at its default value of 0.5 across all experiments.
+annotation stage, each volunteer independently assessed 50 iden-          To increase reliability, final LLM scores for all experiments were
+tical commit samples. The volunteers were granted access to the           derived by averaging three repeated evaluations of identical inputs.
+commit’s git repository to facilitate a good understanding of the         For automatic metrics implementation, we used the Evaluate library
+commits under evaluation, scoring both the What and Why dimen-            [16] from the Hugging Face community to ensure implementation
+sions for each commit message. This stage aimed to familiarize            reliability. We implemented BertScore using the BertScore library
+the volunteers with the evaluation task and establish an initial un-      [54] with its default roberta-large model, and Sentence-BERT Score
+derstanding of scoring criteria. Second, after the pilot annotation       using the sentence-transformers library with the all-MiniLM-L6-
+stage, we conducted a discussion and calibration session where the        v2 model.3 The CIDEr metric was implemented using the code
+volunteers explained the reasons behind their different scores for        provided by Shi et al. [38].
+the same commit message. This stage allowed the volunteers to
+learn from each other, understand different perspectives, and reach
+                                                                          4  RQ1: Are LLM-based evaluators comparable to
+a consensus on the scoring criteria. Finally, in the formal evalua-          human evaluators in commit message
+tion stage, the volunteers independently assessed the remaining              evaluation?
+750 commit messages. To minimize potential bias, we randomly              4.1 Method
+shuffled the evaluation samples. Each volunteer received randomly
+shuffled commits (code changes, messages, and git repository in-          To evaluate commit message quality using LLMs, we first employed
+formation) for evaluation, without knowing whether the commit             zero-shot in-context learning, assessing the What and Why dimen-
+messages were human-written or LLM-generated.                             sions using a 5-point Likert scale. The prompt provided to the LLM
+   To assess the inter-rater reliability of the six volunteers for both   is: “You are an experienced software engineer. Your task is to evalu-
+the What and Why dimensions, we calculated Spearman correla-              ate the commit message based on the corresponding git commit diff,
+tion coefficients [39] between each pair of volunteers’ scores. The       focusing on two dimensions: <dimensional definitions> + <scoring cri-
+results are shown in Figure 1. All correlation coefficients exceeded      teria> + <commit to be evaluated>.” Within this prompt, we included
+0.6, indicating a high agreement [21] among volunteers. The final         3 https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2.
+ICSE ’26, April 12–18, 2026, Rio de Janeiro, Brazil                                                                                   Zeng et al.
+
+
+explicit definitions of each dimension, detailed scoring criteria, and     Based on these results, we selected GPT-4 with the CoT+Few-shot
+both the commit message under evaluation and its corresponding             strategy using unified evaluation as our optimal configuration,
+code changes.                                                              achieving Spearman correlations of 0.65 and 0.78 for the What
+   Building upon the introduction of LLMs in Sec. 2.4, we then inves-      and Why dimensions, respectively. Notably, these correlation co-
+tigated three prominent strategies to enhance zero-shot in-context         efficients closely match the inter-rater correlations among human
+learning performance: Chain of Thought [48], Few-Shot Learning             developer volunteers (see Figure 1), suggesting that GPT-4 with
+[4], and their combination. In the Chain of Thought approach, we           appropriate enhancements can achieve human-level proficiency in
+instructed the LLM to evaluate commit messages step-by-step. In            commit message evaluation.
+the Few-Shot Learning approach, we provided the LLM with exem-
+plary high- and low-quality examples to illustrate the evaluation              Summary for RQ1: LLMs demonstrate comparable evaluation
+criteria clearly. Due to space constraints, detailed descriptions of all       performance to human developers when evaluating commit
+prompts are provided in the online appendix [2]. Additionally, we              messages across the dimensions of What and Why. Among the
+explored two scoring methodologies: unified evaluation, in which               four LLMs of varying sizes and types evaluated in our study,
+the LLM assesses both dimensions within a single prompt, and                   even the lowest-performing model achieved a Spearman cor-
+separate evaluation, in which each dimension is assessed individu-             relation of approximately .53, indicating a moderate to strong
+ally. The aim was to identify the strategy most closely aligned with           correlation. The correlation between LLM and human developer
+human evaluations.                                                             ratings can be further enhanced by selecting appropriate base
+   We evaluated four state-of-the-art LLMs: GPT-4 [1], Llama-3.3-              models and implementing suitable prompting strategies. The
+70B-Instruct [11], Qwen2.5-72B-Instruct [51], and QwQ-32B [40].                best-performing model achieved Spearman correlations of .65
+Each LLM was tested using various combinations of prompting                    for the What dimension and .78 for the Why dimension, demon-
+strategies to determine the optimal model and prompt configura-                strating human-level proficiency in commit message evaluation.
+tion. We use 400 human-written commit messages from the dataset
+constructed in Section 3. For each combination of LLM and prompt-
+ing strategy, suitable assessment prompts were constructed. To             5  RQ2: What is the performance of the
+quantify the alignment between LLM-generated and human evalu-                 LLM-based evaluator compared to automatic
+ator ratings, we calculated Spearman [39] and Kendall [19] correla-           evaluation metrics?
+tion coefficients, which are appropriate measures for paired data,
+following established methodologies from recent studies [7, 15, 29].       5.1 Method
+                                                                           This research question asks how well LLM-based evaluators per-
+                                                                           form when assessing generated commit messages, and how they
+4.2      Results                                                           compare to traditional, commonly used automatic evaluation met-
+Table 2 presents the results, where “separate” indicates separate          rics. To conduct a comprehensive comparison of evaluation metrics,
+evaluations of the What and Why dimensions, while “unified” rep-           we incorporated all metrics previously used in commit message
+resents a single evaluation process assessing both dimensions si-          generation studies, including BLEU, ROUGE, METEOR, and CIDEr
+multaneously. Most models demonstrated significant improvement             (see Sec. 2.2 for their underlying principles and computational meth-
+in performance under unified evaluation compared to separate eval-         ods). Additionally, we introduced two semantic-based metrics, i.e.,
+uation in the Why dimension, with minor improvements or slight             BERTScore [53] and SBERT (Sentence BERT) [35], which are not
+fluctuations in the What dimension.                                        previously used in commit message evaluation but widely adopted
+   Our analysis of different prompting strategies revealed several         in NLP tasks.
+findings. First, the Chain of Thought (CoT) strategy effectively im-          BERTScore is a text evaluation metric that measures semantic
+proved correlation with human judgment in the Why dimension                similarity by computing token-level cosine similarities using BERT
+across both evaluation approaches. For instance, GPT-4’s Spear-            embeddings [53]. It creates a similarity matrix between candidate
+man correlation increased from 0.58 to 0.70 in separate evaluation         and reference texts, then uses greedy matching to calculate preci-
+and from 0.64 to 0.78 in unified evaluation. However, the CoT im-          sion (matching candidate tokens to reference) and recall (matching
+provement in the What dimension was limited, with some models              reference tokens to the candidate). The final score is the F1 measure
+showing slight improvements while others exhibited minor de-               of these matches, enabling a more robust evaluation than traditional
+creases. Notably, QwQ-32B maintained nearly unchanged perfor-              string-matching metrics. Sentence-BERT (SBERT) [35] is a vari-
+mance between zero-shot and CoT conditions, as this reasoning              ant of BERT that creates sentence embeddings by converting text
+model inherently outputs a reasoning process (CoT) regardless of           into fixed-length vectors. It processes each sentence independently
+whether CoT prompts are explicitly provided. The Few-shot strat-           through BERT and uses pooling to combine token embeddings into
+egy demonstrated consistent effectiveness across both dimensions,          a single sentence vector. The similarity between two texts can be
+with all models benefiting from or maintaining performance levels          easily calculated using cosine similarity between their vectors.
+in both evaluation settings.                                                  Our evaluation involved 400 generated commit messages (see
+   When combining CoT and Few-shot strategies, most models                 Sec. 3.2), assessed using both LLM-based and automatic metrics. We
+maintained the improvements in the Why dimension achieved                  used GPT-4 with CoT+Few-shot prompting strategy under unified
+through CoT, while performance in the What dimension varied                evaluation (see Sec. 4.2). Following established practices in commit
+slightly among models, generally remaining at comparable levels.           message generation research, we used developer-written messages
+Evaluating Generated Commit Messages with Large Language Models                                                        ICSE ’26, April 12–18, 2026, Rio de Janeiro, Brazil
+
+
+                                   Table 2: Correlation between LLM-generated and Human Evaluation Scores
+
+                                                           What (Separate)          Why (Separate)             What (Unified)               Why (Unified)
+        Model                          Strategy
+                                                          Spearman       Kendall   Spearman     Kendall      Spearman       Kendall      Spearman       Kendall
+                                       Zero-shot             0.61         0.49       0.58         0.47          0.66          0.54          0.64          0.52
+                                       CoT                   0.62         0.48       0.70         0.56          0.65          0.52          0.78          0.66
+        GPT4
+                                       Few-shot              0.63         0.51       0.65         0.53          0.63          0.52          0.68          0.55
+                                       Zero-shot+CoT         0.63         0.50       0.72         0.57          0.65          0.52          0.78          0.64
+                                       Zero-shot             0.53         0.41       0.57         0.45          0.59          0.46          0.70          0.57
+                                       CoT                   0.54         0.42       0.62         0.49          0.60          0.46          0.72          0.60
+        QwQ-32B
+                                       Few-shot              0.57         0.46       0.63         0.50          0.63          0.51          0.75          0.62
+                                       Zero-shot+CoT         0.59         0.47       0.64         0.50          0.60          0.48          0.74          0.61
+                                       Zero-shot             0.61         0.50       0.55         0.45          0.61          0.50          0.66          0.55
+                                       CoT                   0.55         0.44       0.64         0.51          0.56          0.44          0.74          0.60
+        Llama-3.3-70B-Instruct
+                                       Few-shot              0.62         0.51       0.56         0.45          0.62          0.52          0.68          0.56
+                                       Zero-shot+CoT         0.61         0.49       0.63         0.49          0.57          0.46          0.71          0.57
+                                       Zero-shot             0.66         0.55       0.55         0.45          0.63          0.53          0.56          0.46
+                                       CoT                   0.58         0.48       0.60         0.48          0.61          0.50          0.60          0.49
+        Qwen2.5-72B-Instruct
+                                       Few-shot              0.66         0.55       0.56         0.46          0.61          0.51          0.62          0.51
+                                       Zero-shot+CoT         0.60         0.50       0.59         0.48          0.59          0.49          0.67          0.54
+
+
+as references for automatic metrics. To assess metric alignment with               we include BLEU results for reference. Of the commonly used met-
+human judgments, we calculated Spearman and Kendall correlation                    rics, METEOR achieves superior performance with Spearman and
+coefficients, consistent with our approach for addressing RQ1.                     Kendall correlations of .42 and .31, followed by SBERT with corre-
+                                                                                   lations of .34 and .25. Despite improved performance in the What
+5.2      Results                                                                   dimension, even METEOR demonstrates only moderate correlation
+                                                                                   with human judgments [21, 39]. In contrast, LLM-based metrics,
+Table 3: Correlation between Different Evaluation Metrics                          designed for distinct dimensional evaluation, achieve robust cor-
+and Human Judgments                                                                relations in both dimensions when assessing generated commit
+                                                                                   messages, with Spearman correlations reaching .65 for What and
+                           What Dimension         Why Dimension                    .78 for Why, substantially surpassing all automatic metrics.
+      Metrics                                                                          To further investigate the performance gap between LLM-based
+                          Spearman      Kendall   Spearman     Kendall
+                                                                                   and reference-based automatic metrics in commit message evalua-
+      Textual-Similarity Metrics                                                   tion, we conducted a thematic analysis [9], focusing on METEOR,
+      BLEU                   0.08        0.07      0.10           0.09             the best-performing automatic metric. Specifically, our analysis
+      ROUGE-L                0.28        0.20      0.07           0.05             examined discrepancies between human and METEOR evaluations,
+      METEOR                 0.42        0.31      0.20           0.14             identifying 101 examples that received high human ratings (top
+      CIDEr                  0.24        0.17      0.09           0.06             30%) for the What dimension but low METEOR scores (bottom 30%),
+      Semantic-Similarity Metrics                                                  and conversely, 1 example with a high METEOR score (top 30%)
+                                                                                   but low human rating (bottom 30%). Notably, we did not find any
+      BERTScore              0.21        0.15      0.12           0.08
+                                                                                   similar discrepancies with LLM metrics under the same filtering
+      SBERT                  0.34        0.25      0.18           0.13
+                                                                                   threshold, revealing the performance advantage of LLM metrics.
+      LLM-based Metrics                                                            We only considered the What dimension because the correlation be-
+      GPT-4                  0.65        0.56      0.78           0.63             tween all reference-based automatic metrics and human developers
+                                                                                   is low for the Why dimension. Through a thematic analysis of these
+                                                                                   discrepancies and examining METEOR’s computational principles
+   Table 3 presents the evaluation results, with the best-performing               (Sec. 2.2), we investigated why METEOR assigned low scores to
+metrics highlighted in bold. The results show that widely used tex-                commit messages that human evaluators rated highly. We identified
+tual and semantic similarity metrics perform poorly on the Why                     four main categories:4 Low-quality References, High-Expectation
+dimension, with the highest Spearman correlation coefficient be-                   References, Lexical and Stylistic Variability, and Semantic Diver-
+ing only .20 and the highest Kendall correlation coefficient being                 gence. We discuss these next.
+.14, indicating a weak correlation with human developers’ judg-                        Category 1: Low-quality References (#32) refers to vague or
+ments [21, 39]. In the What dimension, BLEU exhibits the weakest                   incomplete developer-written messages (e.g., “fix a bug”), which
+correlation with human assessments, attributable to its design as
+a corpus-level metric, which compromises reliability in sentence-                  4 Note that the sum of the instances in the four identified categories does not equal
+level evaluations of generated commit messages [34]. Nonetheless,                  102 because some instances belong to multiple categories.
+ICSE ’26, April 12–18, 2026, Rio de Janeiro, Brazil                                                                                      Zeng et al.
+
+
+exist in our dataset due to random sampling. In these cases, gener-         to evaluate commit messages effectively. Essentially, the mapping
+ated messages often surpass reference quality but share minimal             from code changes to commit messages is not one-to-one. As iden-
+vocabulary, resulting in low recall and, consequently, low METEOR           tified by Tian et al. [41], the What and Why dimensions can be
+scores despite high human ratings. This category is a common                expressed through various perspectives. For example, in one of our
+drawback for reference-based metrics. To address this issue, we             analyzed cases, the reference commit message, “Added hash_create
+selected a subset of the dataset where each reference’s What di-            option so hashes can create new threads,” describes the modifica-
+mension human score was greater than or equal to 2.5, indicating            tion from a functional perspective. The corresponding generated
+a high-quality score. This filtering process left 236 cases; Table 4        commit message, “Add hash_create parameter to add_comment and
+presents the correlation comparison. The results show that the cor-         update process_hashes call,” summarizes the change in terms of the
+relation between reference-based metrics and human judgments                modified code objects. These different but valid perspectives cre-
+improved for the high-quality sub-dataset. METEOR remains the               ate semantic divergence, resulting in minimal lexical and semantic
+best-performing reference-based metric; however, its correlation            similarity despite both messages can be high-quality.
+still lags behind LLM-based metrics.
+                                                                                Summary for RQ2: LLM-based metrics significantly outper-
+Table 4: Correlation between Different Evaluation Metrics                       form traditional reference-based automatic metrics in assessing
+and Human Judgments on High-quality Subset                                      generated commit messages. The thematic analysis of exam-
+                                                                                ples that received high human but low METEOR scores reveals
+                              What Dimension           Why Dimension            four categories explaining why reference-based metrics perform
+     Metrics
+                             Spearman        Kendall   Spearman   Kendall       poorly in evaluating commit messages. The primary reason is
+                                                                                the one-to-many nature of mapping code changes to messages,
+     Textual-Similarity Metrics                                                 and using a single reference to calculate similarity is hindered
+     BLEU                        0.09          0.08      0.12      0.10         by this diversity.
+     ROUGE-L                     0.35          0.25      0.09      0.06
+     METEOR                      0.53          0.38      0.27      0.19
+     CIDEr                       0.31          0.22      0.12      0.08     6     RQ3: Can the performance of the LLM-based
+     Semantic-Similarity Metrics                                                  evaluators keep stable?
+     BERTScore                   0.31          0.22      0.14      0.10     Although LLM-based evaluators demonstrate superior correlation
+     SBERT                       0.40          0.29      0.16      0.11     with human developer judgments, their non-deterministic nature
+     LLM-based Metrics                                                      may affect their performance stability. This RQ examines three
+                                                                            critical aspects of LLM stability: reproducibility, robustness, and
+     GPT-4                       0.67          0.58      0.78      0.64
+                                                                            fairness.
+
+   Category 2: High-Expectation References (#11) are mes-                   6.1      Reproducibility
+sages that receive high scores from human developers and contain            Reproducibility assesses the consistency of LLM-based evaluator
+not only What but also Why information, as well as details that             scores across multiple evaluations of identical inputs (code changes
+developers consider necessary to help readers understand the code           and commit messages).
+changes. In such cases, the reference token count increases, result-
+ing in a large recall denominator, requiring the generated message          6.1.1 Method. The non-determinism of LLM-generated output
+to include the same details. Although such references are the ulti-         stems from multiple sources, including system-level variations in
+mate goal of automatic commit message generation, a generated               hardware architectures and computing environments (e.g., non-
+message that does not include the same Why information and de-              deterministic CUDA operators). However, the primary source is the
+tails as the reference does not necessarily indicate a low-quality          LLM’s sampling mechanism, which typically employs probabilistic
+message in terms of the What dimension.                                     token selection based on predicted logits, controlled by the temper-
+   Category 3: Lexical and Stylistic Variability (#22) refers to            ature hyperparameter [4]. Temperature values (0-1) regulate token
+cases where the generated and developer messages express the                selection probability: lower values increase determinism by am-
+same semantics. However, there can be various ways to express               plifying high-logit token probability, while higher values enhance
+the same meaning. Because of the expression diversity, the two              randomness. To evaluate the temperature’s impact on evaluator
+messages may have little word overlap, leading to low recall and,           reproducibility, we assessed 400 developer-written messages with
+consequently, a low METEOR score. For example, one reference                five temperature settings (0, 0.25, 0.5, 0.75, and 1), conducting three
+message of a code change in our analyzed cases is “[Tiny]Remove             evaluations per message at each setting. We tested four models
+duplicated assignment,” while the generated message is “Remove              from RQ1, all using the CoT+few-shot prompting strategy under
+redundant GcsClient instantiation.” Although the two messages               unified evaluation. For each message at each temperature setting,
+express similar semantics, they only share one matching word:               we calculated the standard deviation (std) and mean absolute differ-
+“Remove.”                                                                   ence (MAD) across the three evaluations. We then averaged these
+   Category 4: Semantic Divergence (#45) is the most signif-                metrics across all 400 messages to assess the overall evaluation
+icant and fundamental reason why reference-based metrics fail               consistency at each temperature value.
+Evaluating Generated Commit Messages with Large Language Models                                        ICSE ’26, April 12–18, 2026, Rio de Janeiro, Brazil
+
+
+6.1.2 Results. The results in Table 5 demonstrate distinct stabil-       6.2.1 Method. This investigation examined LLM-based evalua-
+ity patterns across LLM evaluators. Open-source models (QwQ,             tors’ ability to maintain scoring consistency across semantically
+Qwen2.5, and Llama3.3) deployed via VLLM [22] exhibited progres-         equivalent commit messages. For each of the 400 developer-written
+sively decreasing evaluation stability with increasing temperature       messages, we constructed a triplet consisting of the original mes-
+values, while the proprietary model GPT-4 accessed through its API       sage and two paraphrased variants, with the variants generated
+demonstrated comparable levels of variation across all temperature       by GPT-4 (generation prompts and implementation details are pro-
+settings, with optimal performance at temperature 0.25. Taking           vided in the appendix [2]). The first two authors manually verified
+GPT-4 at temperature 0.25 as an example, we analyzed 1,200 pairs         semantic equivalence between the original messages and their vari-
+of evaluations (derived from 400 triplets). In the What dimension        ants, reaching a consensus on 342 triplets suitable for analysis. We
+(mean std=0.24), 906 (75.5%) pairs showed identical scores, with 258     employed LLM-based metrics three times for each message in these
+pairs differing by one point and 36 pairs showing larger differences.    triplets and calculated the average as the final score. To assess
+The Why dimension (mean std=0.29) exhibited similar patterns,            consistency, we computed the standard deviation (std) and mean
+with 890 (74.2%) identical pairs, 215 one-point differences, and 95      absolute difference (MAD) of final scores within each triplet, then
+pairs showing larger differences. Considering that a one-point scor-     averaged these metrics across all triplets. All LLM-based metric
+ing difference is generally acceptable (given that human developers      configurations followed the settings described in Sec. 6.1.
+may also face similar granularity in distinguishing between scores
+                                                                         6.2.2 Results. Table 6 presents the average std and MAD for each
+like 2 and 3), GPT-4 demonstrated stability in 97% of cases for the
+                                                                         model’s evaluation of the 342 semantically equivalent commit mes-
+What dimension and 92% for the Why dimension. These results
+                                                                         sages. The results indicate moderate variations in LLM evaluations
+indicate that, in most cases, LLM-based evaluators can give stable
+                                                                         across different expressions of the same semantic commit message.
+scores for identical inputs. In scenarios that require high precision,
+                                                                         Among the four evaluated models, GPT-4 shows the least variation,
+we recommend using averaged scores from multiple repeated eval-
+                                                                         with an average std of 0.29 for the What dimension and 0.25 for
+uations when employing LLMs for commit message assessment to
+                                                                         the Why dimension (the maximum score is 4). Across all pairwise
+increase result stability.
+                                                                         combinations within the 342 triplets, GPT-4’s evaluation results
+                                                                         show that 71.5% of score variations were less than or equal to 0.5
+Table 5: Reproducibility analysis of different LLMs across               and 93.8% were less than or equal to 1 in the What dimension;
+temperature settings                                                     in the Why dimension, 75.3% of score variations were less than
+                                                                         or equal to 0.5 and 97% were less than or equal to 1. Considering
+                                              Temperature                that a one-point scoring difference is generally acceptable, GPT-
+      Model       Dim      Metric                                        4 demonstrates stability in 93.8% of cases for What and 97% for
+                                    0.00   0.25    0.50   0.75    1.00
+                                                                         Why dimensions, suggesting acceptable robustness despite some
+                           Std.     0.29   0.24    0.26   0.26    0.28   variations.
+                  What
+                           MAD      0.34   0.28    0.31   0.31    0.33
+      GPT-4
+                           Std.     0.38   0.29    0.36   0.34    0.38
+                                                                                Table 6: Robustness analysis of different LLMs
+                  Why
+                           MAD      0.46   0.35    0.43   0.40    0.45
+                           Std.     0.23   0.24    0.25   0.23    0.26                          What Dimension           Why Dimension
+                  What                                                           Model
+                           MAD      0.27   0.28    0.29   0.27    0.31                          Std.       MAD            Std.       MAD
+      QwQ
+                           Std.     0.27   0.29    0.29   0.28    0.31           GPT-4          0.29        0.36         0.25         0.31
+                  Why
+                           MAD      0.32   0.34    0.35   0.33    0.37           QwQ            0.27        0.33         0.33         0.41
+                           Std.     0.09   0.11    0.15   0.16    0.18           Llama-3.3      0.28        0.33         0.44         0.54
+                  What                                                           Qwen2.5        0.24        0.28         0.40         0.48
+                           MAD      0.10   0.13    0.18   0.19    0.21
+      Llama-3.3
+                           Std.     0.24   0.27    0.29   0.32    0.31
+                  Why
+                           MAD      0.28   0.32    0.34   0.38    0.37
+                           Std.     0.01   0.06    0.09   0.10    0.14
+                                                                         6.3    Fairness
+                  What                                                   Fairness investigates potential bias in LLM-based evaluators, partic-
+                           MAD      0.01   0.07    0.11   0.11    0.17
+      Qwen2.5
+                                                                         ularly whether they exhibit bias toward LLM-generated messages
+                           Std.     0.02   0.09    0.15   0.16    0.20
+                  Why                                                    compared to human-written ones.
+                           MAD      0.03   0.10    0.17   0.19    0.24
+                                                                         6.3.1 Method. We used 342 triplets from Sec. 6.2, each contain-
+                                                                         ing one developer-authored commit message and two semantically
+                                                                         equivalent GPT-4-generated variants that deserved equivalent rat-
+6.2     Robustness                                                       ings on the What and Why dimensions. We analyzed the results
+Robustness examines score stability across semantically equivalent       from Sec. 6.2.2, calculating the average scores assigned by LLMs
+messages with varying expressions, such as “Added support for Pine       to both developer-authored and LLM-generated messages to inves-
+H64 board detection” and “Incorporate PineH64 into board detection,”     tigate potential scoring bias when evaluating semantically equiv-
+which should receive comparable scores despite different lexical         alent messages with varying expressions. Additionally, since our
+expressions.                                                             RQ1 utilized GPT-4 to evaluate human-authored commit messages
+ICSE ’26, April 12–18, 2026, Rio de Janeiro, Brazil                                                                                       Zeng et al.
+
+
+Table 7: Evaluation scores comparison between human-                           LLM-based evaluation offers significant efficiency gains in both
+authored and LLM-generated commit messages                                     time and cost. While human evaluation required approximately six
+                                                                               days for independent annotation of 800 commit messages in this
+                     Human-authored                    LLM-generated           study, LLM-based evaluation was completed within an hour. Cost
+     Model
+                                                                               analysis shows that using Chain-of-Thought and few-shot learn-
+                     What         Why                 What         Why
+                                                                               ing with unified evaluation criteria, GPT-4 evaluation averages US
+     GPT-4            2.74         1.42        2.81 (↑ 0.08)   1.49 (↑ 0.08)   $0.08 per example (calculated based on OpenAI API pricing5 and
+     QwQ              3.10         1.16        3.09 (↓ 0.01)   1.18 (↑ 0.02)   the average tokens used in this study), which is substantially more
+     Llama-3.3        3.18         1.87        3.22 (↑ 0.04)   1.98 (↑ 0.11)
+                                                                               cost-effective than employing an experienced developer for six days.
+     Qwen2.5          3.30         2.35        3.35 (↑ 0.05)   2.45 (↑ 0.09)
+                                                                               This improved efficiency enables rapid feedback integration during
+                                                                               model development or training.
+                                                                                  Despite these advantages, LLM-based evaluators exhibit non-
+and RQ2 also used GPT-4 to evaluate LLM-generated messages. In                 deterministic behavior, producing varying scores for identical mes-
+our dataset, both human-authored and LLM-generated messages                    sages or semantically equivalent expressions. Although these vari-
+are assessed by human developers, we identified 25 pairs (human-               ations remain within acceptable bounds and can be mitigated by
+authored, LLM-generated) that received identical human developer               averaging scores across multiple evaluations, further research is
+scores on the What dimension and 40 pairs with identical scores                needed to improve evaluator consistency and address potential
+on the Why dimension. We also report GPT-4’s average scores for                biases. Future work could explore ensemble approaches combining
+these pairs to investigate potential bias in its evaluation of human-          multiple LLMs with voting mechanisms or incorporate additional
+authored versus LLM-generated messages.                                        context beyond code changes to enhance evaluation reliability.
+6.3.2 Results. Table 7 presents mean evaluation scores assigned
+by different LLMs to semantically equivalent messages. The re-                 7.2     Threats to validity
+sults indicate consistent evaluations across human-written and                 The threats to external validity primarily concern the general-
+LLM-generated messages, with marginal differences favoring LLM-                izability of our findings. The non-deterministic nature of LLMs
+generated messages (e.g., GPT-4 shows increases of 0.08 in both                may introduce instability and, thus, potentially misleading results.
+What and Why dimensions). Furthermore, in our dataset, among                   To mitigate this threat, we conducted stability analysis examining
+the 25 pairs receiving identical human ratings on the What dimen-              the effects of different temperature settings and tested LLMs with
+sion, GPT-4 assigned an average score of 3.4 to human-authored                 semantically equivalent messages expressed in varying ways. The
+messages and 3.72 to LLM-generated messages. For the 40 pairs with             results indicate that LLM-based metrics indeed exhibit some in-
+identical human ratings on the Why dimension, GPT-4 assigned                   stability, though remaining within acceptable ranges. Due to this
+an equal average score of 0.85 to both message types. Overall, we              inherent variability, LLM-based metrics are unsuitable for precise
+did not observe substantial bias in LLM metrics, though GPT-4                  comparative analyses and should instead be viewed as approxi-
+scored LLM-generated messages 0.32 points higher on average, po-               mations of human judgment. For instance, if Model1 achieves an
+tentially indicating bias. However, due to the limited sample size,            LLM-metric score of 3.78 on the What dimension while Model2
+more comprehensive research on LLM fairness remains for future                 scores 3.71, this minor difference (relative to the standard devia-
+work.                                                                          tion of 0.24 observed when using GPT-4 with temperature 0.25)
+                                                                               should not be interpreted as definitive evidence of Model1’s superi-
+  Summary for RQ3: Due to the inherent non-deterministic                       ority, but rather suggests that both models perform at comparable
+  behavior of LLMs, the LLM-based commit message evaluators                    levels on this dimension. Another threat is that our stability mea-
+  exhibit some variations in reproducibility (identical inputs) and            surement in RQ3 explored reproducibility, robustness, and fairness
+  robustness (semantically equivalent but differently expressed                from limited perspectives. There are other factors that may affect
+  inputs). However, the overall reproducibility and robustness                 LLM metrics’ reproducibility (e.g., software and hardware environ-
+  remain within acceptable ranges. Our analysis revealed no sub-               ment), and while our fairness evaluation did not observe significant
+  stantial bias between human-written and LLM-generated com-                   bias when assessing semantically identical messages expressed dif-
+  mit messages, although more comprehensive research on LLM                    ferently, other comprehensive evaluations, such as assessing bias
+  fairness is required.                                                        using semantically different examples that received consistent hu-
+                                                                               man ratings, should also be conducted (we only found 25 limited
+                                                                               examples in this study). As a preliminary study, we only considered
+7 Discussion and Conclusion                                                    the significant factors, and a more comprehensive measurement of
+7.1 Advantages and limitations of LLM-metrics                                  LLM metrics’ stability would require more extensive future work.
+                                                                                  The threats to internal validity primarily relate to potential
+The primary advantage of LLM-based evaluators lies in their higher             biases in human annotation. To address this concern, we recruited
+correlation with human judgment compared to traditional auto-                  volunteers with an average of more than five years of software
+matic metrics. Our analysis shows that the correlation between                 development experience and conducted a three-stage annotation
+LLM-based evaluators and human assessors approaches the inter-
+rater reliability among human annotators, suggesting near-human-
+level performance in commit message evaluation. Furthermore,                   5 https://openai.com/api/pricing/
+Evaluating Generated Commit Messages with Large Language Models                                                           ICSE ’26, April 12–18, 2026, Rio de Janeiro, Brazil
+
+
+process. Each volunteer independently evaluated the commit mes-                            et al. 2024. The llama 3 herd of models. arXiv preprint arXiv:2407.21783 (2024).
+sages, and the Spearman correlation coefficients between each pair                    [12] Robert Dyer, Hoan Anh Nguyen, Hridesh Rajan, and Tien N Nguyen. 2013. Boa: A
+                                                                                           language and infrastructure for analyzing ultra-large-scale software repositories.
+of volunteers’ ratings demonstrated strong inter-annotator agree-                          In 2013 35th International Conference on Software Engineering (ICSE). IEEE, 422–
+ment. Another threat is our 30% threshold for high human ratings                           431.
+                                                                                      [13] Daya Guo, Dejian Yang, Haowei Zhang, Junxiao Song, Ruoyu Zhang, Runxin
+and low METEOR scores in our RQ2 thematic analysis. Higher                                 Xu, Qihao Zhu, Shirong Ma, Peiyi Wang, Xiao Bi, et al. 2025. Deepseek-r1:
+thresholds would increase sample size but reduce accuracy by intro-                        Incentivizing reasoning capability in llms via reinforcement learning. arXiv
+ducing more false positives. We chose 30% to balance meaningful                            preprint arXiv:2501.12948 (2025).
+                                                                                      [14] Thong Hoang, Hong Jin Kang, David Lo, and Julia Lawall. 2020. CC2Vec: Dis-
+pattern detection with a manageable yet discriminative sample of                           tributed representations of code changes. In ACM/IEEE 42nd International Con-
+102 examples.                                                                              ference on Software Engineering. 518–529.
+                                                                                      [15] Xing Hu, Qiuyuan Chen, Haoye Wang, Xin Xia, David Lo, and Thomas Zimmer-
+                                                                                           mann. 2022. Correlating automated and human evaluation of code documentation
+7.3     Conclusion                                                                         generation quality. ACM Transactions on Software Engineering and Methodology
+This study presents a preliminary empirical investigation into uti-                        (TOSEM) 31, 4 (2022), 1–28.
+                                                                                      [16] huggingface. 2025. Evaluate: A library for easily evaluating machine learning
+lizing Large Language Models (LLMs) for commit message quality                             models and datasets. https://github.com/huggingface/evaluate.
+evaluation. Our analysis demonstrates that incorporating Chain-                       [17] Siyuan Jiang, Ameer Armaly, and Collin McMillan. 2017. Automatically generat-
+                                                                                           ing commit messages from diffs using neural machine translation. In 2017 32nd
+of-Thought reasoning, few-shot learning, and unified evaluation                            IEEE/ACM International Conference on Automated Software Engineering. IEEE,
+criteria can enhance LLM-based evaluator performance. These eval-                          135–146.
+uators substantially outperform all traditional automatic metrics in                  [18] Xue Jiang, Yihong Dong, Lecheng Wang, Zheng Fang, Qiwei Shang, Ge Li, Zhi
+                                                                                           Jin, and Wenpin Jiao. 2024. Self-planning code generation with large language
+correlation with human judgment. Compared to human evaluation,                             models. ACM Transactions on Software Engineering and Methodology 33, 7 (2024),
+LLM-based approaches offer superior efficiency in both time and                            1–30.
+cost. Integrating LLM-based evaluators in future commit message                       [19] Maurice G Kendall. 1938. A new measure of rank correlation. Biometrika 30, 1-2
+                                                                                           (1938), 81–93.
+generation studies could facilitate better quality assessment and                     [20] Takeshi Kojima, Shixiang Shane Gu, Machel Reid, Yutaka Matsuo, and Yusuke
+guide model development and training processes. While LLM-based                            Iwasawa. 2024. Large language models are zero-shot reasoners. In Proceedings of
+                                                                                           the 36th International Conference on Neural Information Processing Systems (New
+evaluators show promising results, they present challenges regard-                         Orleans, LA, USA) (NIPS ’22). Curran Associates Inc., Red Hook, NY, USA, Article
+ing stability and potential biases. These limitations warrant careful                      1613, 15 pages.
+consideration during implementation and necessitate further re-                       [21] Udo Kuckartz, Stefan Rädiker, Thomas Ebert, and Julia Schehl. 2013. Statistik:
+                                                                                           eine verständliche Einführung. Springer-Verlag.
+search for improvement.                                                               [22] Woosuk Kwon, Zhuohan Li, Siyuan Zhuang, Ying Sheng, Lianmin Zheng,
+                                                                                           Cody Hao Yu, Joseph Gonzalez, Hao Zhang, and Ion Stoica. 2023. Efficient
+References                                                                                 memory management for large language model serving with pagedattention. In
+                                                                                           Proceedings of the 29th Symposium on Operating Systems Principles. 611–626.
+ [1] Josh Achiam, Steven Adler, Sandhini Agarwal, Lama Ahmad, Ilge Akkaya, Floren-    [23] Jiawei Li and Iftekhar Ahmed. 2023. Commit message matters: Investigating
+     cia Leoni Aleman, Diogo Almeida, Janko Altenschmidt, Sam Altman, Shyamal              impact and evolution of commit message quality. In 2023 IEEE/ACM 45th Interna-
+     Anadkat, et al. 2023. Gpt-4 technical report. arXiv preprint arXiv:2303.08774         tional Conference on Software Engineering (ICSE). IEEE, 806–817.
+     (2023).                                                                          [24] Jiawei Li, David Faragó, Christian Petrov, and Iftekhar Ahmed. 2024. Only diff Is
+ [2] Anonymous Author(s). 2025. Evaluating Generated Commit Messages with Large            Not Enough: Generating Commit Messages Leveraging Reasoning and Action
+     Language Models. https://anonymous.4open.science/r/4k8asu.                            of Large Language Model. Proc. ACM Softw. Eng. 1, FSE, Article 34 (July 2024),
+ [3] Satanjeev Banerjee and Alon Lavie. 2005. METEOR: An Automatic Metric for MT           22 pages. https://doi.org/10.1145/3643760
+     Evaluation with Improved Correlation with Human Judgments. In Proceedings        [25] Chin-Yew Lin and Franz Josef Och. 2004. Automatic evaluation of machine
+     of the ACL Workshop on Intrinsic and Extrinsic Evaluation Measures for Machine        translation quality using longest common subsequence and skip-bigram statistics.
+     Translation and/or Summarization, Jade Goldstein, Alon Lavie, Chin-Yew Lin,           In Proceedings of the 42nd annual meeting of the association for computational
+     and Clare Voss (Eds.). Association for Computational Linguistics, Ann Arbor,          linguistics (ACL-04). 605–612.
+     Michigan, 65–72. https://aclanthology.org/W05-0909/                              [26] Aixin Liu, Bei Feng, Bing Xue, Bingxuan Wang, Bochao Wu, Chengda Lu, Cheng-
+ [4] Tom Brown, Benjamin Mann, Nick Ryder, Melanie Subbiah, Jared D Kaplan,                gang Zhao, Chengqi Deng, Chenyu Zhang, Chong Ruan, et al. 2024. DeepSeek-V3
+     Prafulla Dhariwal, Arvind Neelakantan, Pranav Shyam, Girish Sastry, Amanda            Technical Report. arXiv preprint arXiv:2412.19437 (2024).
+     Askell, et al. 2020. Language models are few-shot learners. Advances in neural   [27] Qin Liu, Zihe Liu, Hongming Zhu, Hongfei Fan, Bowen Du, and Yu Qian. 2019.
+     information processing systems 33 (2020), 1877–1901.                                  Generating commit messages from diffs using pointer-generator network. In 2019
+ [5] Rpl Buse and W. R. Weimer. 2010. Automatically documenting program changes.           IEEE/ACM 16th International Conference on Mining Software Repositories. IEEE,
+     In ASE 2010, 25th IEEE/ACM International Conference on Automated Software             299–309.
+     Engineering. ACM, 33–42.                                                         [28] Shangqing Liu, Cuiyun Gao, Sen Chen, Lun Yiu Nie, and Yang Liu. 2019. ATOM:
+ [6] Raymond PL Buse and Westley R Weimer. 2010. Automatically documenting                 Commit Message Generation Based on Abstract Syntax Tree and Hybrid Ranking.
+     program changes. In Proceedings of the 25th IEEE/ACM international conference         CoRR abs/1912.02972 (2019). arXiv:1912.02972 http://arxiv.org/abs/1912.02972
+     on automated software engineering. 33–42.                                        [29] Yang Liu, Dan Iter, Yichong Xu, Shuohang Wang, Ruochen Xu, and Chenguang
+ [7] Cheng-Han Chiang and Hung yi Lee. 2023. Can Large Language Models Be                  Zhu. 2023. G-Eval: NLG Evaluation using Gpt-4 with Better Human Alignment.
+     an Alternative to Human Evaluations?. In Annual Meeting of the Association for        In Proceedings of the 2023 Conference on Empirical Methods in Natural Language
+     Computational Linguistics. https://api.semanticscholar.org/CorpusID:258461287         Processing, Houda Bouamor, Juan Pino, and Kalika Bali (Eds.). Association for
+ [8] Luis Fernando Cortés-Coy, Mario Linares-Vásquez, Jairo Aponte, and Denys              Computational Linguistics, Singapore, 2511–2522. https://doi.org/10.18653/v1/
+     Poshyvanyk. 2014. On automatically generating commit messages via summa-              2023.emnlp-main.153
+     rization of source code changes. In IEEE 14th International Working Conference   [30] Zhongxin Liu, Xin Xia, Ahmed E. Hassan, David Lo, Zhenchang Xing, and Xinyu
+     on Source Code Analysis and Manipulation. 275–284.                                    Wang. 2018. Neural-machine-translation-based commit message generation: how
+ [9] Daniela S Cruzes and Tore Dyba. 2011. Recommended steps for thematic synthesis        far are we?. In 33rd ACM/IEEE International Conference on Automated Software
+     in software engineering. In 2011 International Symposium on Empirical Software        Engineering, ASE 2018, Montpellier, France, September 3-7, 2018. ACM, 373–384.
+     Engineering and Measurement. IEEE Computer Society, 275–284. https://doi.org/    [31] Pablo Loyola, Edison Marrese-Taylor, Jorge Balazs, Yutaka Matsuo, and Fumiko
+     10.1109/ESEM.2011.36                                                                  Satoh. 2018. Content aware source code change description generation. In 11th
+[10] Jinhao Dong, Yiling Lou, Qihao Zhu, Zeyu Sun, Zhilin Li, Wenjie Zhang, and            International Conference on Natural Language Generation. 119–128.
+     Dan Hao. 2022. FIRA: fine-grained graph-based code change representation for     [32] Pablo Loyola, Edison Marrese-Taylor, and Yutaka Matsuo. 2017. A Neural Ar-
+     automated commit message generation. In Proceedings of the 44th International         chitecture for Generating Natural Language Descriptions from Source Code
+     Conference on Software Engineering. 970–981.                                          Changes. In 55th Annual Meeting of the Association for Computational Linguistics
+[11] Abhimanyu Dubey, Abhinav Jauhri, Abhinav Pandey, Abhishek Kadian, Ahmad               (Volume 2: Short Papers). Association for Computational Linguistics, Vancouver,
+     Al-Dahle, Aiesha Letman, Akhil Mathur, Alan Schelten, Amy Yang, Angela Fan,           Canada, 287–292.
+ICSE ’26, April 12–18, 2026, Rio de Janeiro, Brazil                                                                                                                Zeng et al.
+
+
+[33] Lun Yiu Nie, Cuiyun Gao, Zhicong Zhong, Wai Lam, Yang Liu, and Zenglin Xu.               ACM Transactions on Software Engineering and Methodology ([n. d.]).
+     2021. Coregen: Contextualized code representation learning for commit message       [46] Guoqing Wang, Zeyu Sun, Jinhao Dong, Yuxia Zhang, Mingxuan Zhu, Qingyuan
+     generation. Neurocomputing 459 (2021), 97–107.                                           Liang, and Dan Hao. 2024. Is It Hard to Generate Holistic Commit Message?
+[34] Kishore Papineni, Salim Roukos, Todd Ward, and Wei-Jing Zhu. 2002. Bleu: a               ACM Trans. Softw. Eng. Methodol. (Sept. 2024). https://doi.org/10.1145/3695996
+     method for automatic evaluation of machine translation. In Proceedings of the            Just Accepted.
+     40th annual meeting of the Association for Computational Linguistics. 311–318.      [47] Haoye Wang, Xin Xia, David Lo, Qiang He, Xinyu Wang, and John Grundy.
+[35] N Reimers. 2019. Sentence-BERT: Sentence Embeddings using Siamese BERT-                  2021. Context-Aware Retrieval-Based Deep Commit Message Generation. ACM
+     Networks. arXiv preprint arXiv:1908.10084 (2019).                                        Transactions on Software Engineering and Methodology 30, 4, Article 56 (2021),
+[36] Maxmilian Schall, Tamara Czinczoll, and Gerard De Melo. 2024. CommitBench: A             30 pages.
+     benchmark for commit message generation. In 2024 IEEE International Conference      [48] Jason Wei, Xuezhi Wang, Dale Schuurmans, Maarten Bosma, Fei Xia, Ed Chi,
+     on Software Analysis, Evolution and Reengineering (SANER). IEEE, 728–739.                Quoc V Le, Denny Zhou, et al. 2022. Chain-of-thought prompting elicits reasoning
+[37] Jinfeng Shen, Xiaobing Sun, Bin Li, Hui Yang, and Jiajun Hu. 2016. On automatic          in large language models. Advances in neural information processing systems 35
+     summarization of what and why information in source code changes. In 2016                (2022), 24824–24837.
+     IEEE 40th Annual Computer Software and Applications Conference, Vol. 1. IEEE,       [49] Shengbin Xu, Yuan Yao, Feng Xu, Tianxiao Gu, Hanghang Tong, and Jian Lu.
+     103–112.                                                                                 2019. Commit Message Generation for Source Code Changes. In Twenty-Eighth
+[38] Ensheng Shi, Yanlin Wang, Wei Tao, Lun Du, Hongyu Zhang, Shi Han, Dongmei                International Joint Conference on Artificial Intelligence. 3975–3981.
+     Zhang, and Hongbin Sun. 2022. RACE: Retrieval-augmented Commit Message              [50] Pengyu Xue, Linhao Wu, Zhongxing Yu, Zhi Jin, Zhen Yang, Xinyi Li, Zhenyu
+     Generation. In Proceedings of the 2022 Conference on Empirical Methods in Natural        Yang, and Yue Tan. 2024. Automated Commit Message Generation With Large
+     Language Processing, Yoav Goldberg, Zornitsa Kozareva, and Yue Zhang (Eds.).             Language Models: An Empirical Study and Beyond. IEEE Transactions on Software
+     Association for Computational Linguistics, Abu Dhabi, United Arab Emirates,              Engineering 50, 12 (2024), 3208–3224. https://doi.org/10.1109/TSE.2024.3478317
+     5520–5530. https://doi.org/10.18653/v1/2022.emnlp-main.372                          [51] An Yang, Baosong Yang, Beichen Zhang, Binyuan Hui, Bo Zheng, Bowen Yu,
+[39] Charles Spearman. 1961. The proof and measurement of association between                 Chengyuan Li, Dayiheng Liu, Fei Huang, Haoran Wei, et al. 2024. Qwen2. 5
+     two things. (1961).                                                                      Technical Report. arXiv preprint arXiv:2412.15115 (2024).
+[40] Qwen Team. 2025. QwQ-32B: Embracing the Power of Reinforcement Learning.            [52] Linghao Zhang, Jingshu Zhao, Chong Wang, and Peng Liang. 2024. Using Large
+     https://qwenlm.github.io/blog/qwq-32b/.                                                  Language Models for Commit Message Generation: A Preliminary Study. arXiv
+[41] Yingchen Tian, Yuxia Zhang, Klaas-Jan Stol, Lin Jiang, and Hui Liu. 2022. What           preprint arXiv:2401.05926 (2024).
+     makes a good commit message?. In Proceedings of the 44th International Conference   [53] Tianyi Zhang, Varsha Kishore, Felix Wu, Kilian Q Weinberger, and Yoav
+     on Software Engineering. 2389–2401.                                                      Artzi. 2019. Bertscore: Evaluating text generation with bert. arXiv preprint
+[42] Hugo Touvron, Thibaut Lavril, Gautier Izacard, Xavier Martinet, Marie-Anne               arXiv:1904.09675 (2019).
+     Lachaux, Timothée Lacroix, Baptiste Rozière, Naman Goyal, Eric Hambro, Faisal       [54] Tianyi Zhang, Varsha Kishore, Felix Wu, Kilian Q. Weinberger, and Yoav Artzi.
+     Azhar, et al. 2023. Llama: Open and efficient foundation language models. arXiv          2020. BERTScore: Evaluating Text Generation with BERT. In International Confer-
+     preprint arXiv:2302.13971 (2023).                                                        ence on Learning Representations. https://openreview.net/forum?id=SkeHuCVFDr
+[43] Ashish Vaswani, Noam Shazeer, Niki Parmar, Jakob Uszkoreit, Llion Jones,            [55] Yuxia Zhang, Zhiqing Qiu, Klaas-Jan Stol, Wenhui Zhu, Jiaxin Zhu, Yingchen
+     Aidan N Gomez, Łukasz Kaiser, and Illia Polosukhin. 2017. Attention is all               Tian, and Hui Liu. 2024. Automatic commit message generation: A critical review
+     you need. Advances in neural information processing systems 30 (2017).                   and directions for future work. IEEE Transactions on Software Engineering (2024).
+[44] Ramakrishna Vedantam, C Lawrence Zitnick, and Devi Parikh. 2015. Cider:             [56] Wayne Xin Zhao, Kun Zhou, Junyi Li, Tianyi Tang, Xiaolei Wang, Yupeng Hou,
+     Consensus-based image description evaluation. In Proceedings of the IEEE confer-         Yingqian Min, Beichen Zhang, Junjie Zhang, Zican Dong, et al. 2023. A survey
+     ence on computer vision and pattern recognition. 4566–4575.                              of large language models. arXiv preprint arXiv:2303.18223 (2023).
+[45] Guoqing Wang, Zeyu Sun, Jinhao Dong, Yuxia Zhang, Mingxuan Zhu, Qingyuan
+     Liang, and Dan Hao. [n. d.]. Is It Hard to Generate Holistic Commit Message?
+

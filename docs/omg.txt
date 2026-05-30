@@ -1,0 +1,1140 @@
+Only diff Is Not Enough: Generating Commit Messages
+Leveraging Reasoning and Action of Large Language Model
+JIAWEI LI, University of California, Irvine, USA
+DAVID FARAGÓ, Innoopract, Germany and QPR Technologies, Germany
+CHRISTIAN PETROV, Innoopract, Germany
+IFTEKHAR AHMED, University of California, Irvine, USA
+Commit messages play a vital role in software development and maintenance. While previous research
+has introduced various Commit Message Generation (CMG) approaches, they often suffer from a lack of
+consideration for the broader software context associated with code changes. This limitation resulted in
+generated commit messages that contained insufficient information and were poorly readable. To address
+these shortcomings, we approached CMG as a knowledge-intensive reasoning task. We employed ReAct
+prompting with a cutting-edge Large Language Model (LLM) to generate high-quality commit messages. Our
+tool retrieves a wide range of software context information, enabling the LLM to create commit messages that
+are factually grounded and comprehensive. Additionally, we gathered commit message quality expectations
+from software practitioners, incorporating them into our approach to further enhance message quality. Human
+evaluation demonstrates the overall effectiveness of our CMG approach, which we named Omniscient Message
+Generator (OMG). It achieved an average improvement of 30.2% over human-written messages and a 71.6%
+improvement over state-of-the-art CMG methods.
+CCS Concepts: • Software and its engineering → Software maintenance tools.
+Additional Key Words and Phrases: Commit message generation, large language model
+ACM Reference Format:
+Jiawei Li, David Faragó, Christian Petrov, and Iftekhar Ahmed. 2024. Only diff Is Not Enough: Generating
+Commit Messages Leveraging Reasoning and Action of Large Language Model. Proc. ACM Softw. Eng. 1, FSE,
+Article 34 (July 2024), 22 pages. https://doi.org/10.1145/3643760
+
+1 INTRODUCTION
+Commit messages written in natural language play a crucial role in software development and
+maintenance [21, 63], aiding in the comprehension of code changes. High-quality commit messages
+provide insights into the reasons behind code changes (the “Why” information), such as introducing
+new features or bug fixes. They also succinctly describe what has been altered or which sub-systems
+have been affected by these changes (the “What” information) [21, 25, 80]. Such messages are
+invaluable as they spare developers from delving deeply into intricate code implementations, saving
+them considerable time and effort [27, 45]. However, composing high-quality commit messages
+can be challenging, even for experienced software developers, due to constraints like time and
+motivation [65]. Astonishingly, around 14% of commit messages from a sample of 23,000 projects on
+Authors’ addresses: Jiawei Li, University of California, Irvine, Irvine, USA, jiawl28@uci.edu; David Faragó, Innoopract,
+Karlsruhe, Germany and QPR Technologies, Karlsruhe, Germany, farago@qpr-technologies.de; Christian Petrov, Innoopract,
+Karlsruhe, Germany, cpetrov@innoopract.com; Iftekhar Ahmed, University of California, Irvine, Irvine, USA, iftekha@uci.
+edu.
+
+
+
+
+This work is licensed under a Creative Commons Attribution 4.0 International License.
+© 2024 Copyright held by the owner/author(s).
+ACM 2994-970X/2024/7-ART34
+https://doi.org/10.1145/3643760
+
+
+                                          Proc. ACM Softw. Eng., Vol. 1, No. FSE, Article 34. Publication date: July 2024.
+34:2                                                        Jiawei Li, David Faragó, Christian Petrov, and Iftekhar Ahmed
+
+
+
+
+                              Fig. 1. Example of removing import and fixing output
+
+
+
+SourceForge were empty [31]. Moreover, research has highlighted the impact of commit message
+quality on the overall software defect proneness [49], underscoring its significance. As a result,
+there is a growing need for automated methods to generate high-quality commit messages from
+code changes to ensure that this crucial aspect of software development is not neglected.
+   In recent years, researchers have actively developed various Commit Message Generation (CMG)
+techniques. These techniques aim to generate commit messages for code changes automatically
+and can be broadly categorized into template-based [21, 25, 52, 72], retrieval-based [40, 41, 57, 73],
+translation-based [43, 55, 56, 58, 65, 87], and hybrid approaches [39, 56, 73, 83]. While these methods
+have shown promising results, they often generate commit messages that follow simplistic patterns,
+resulting in repetitive words, inadequate information, and poor readability [29, 57, 83].
+   One key limitation of many existing CMG techniques is their reliance on training datasets that
+typically provide code changes and their corresponding commit messages [43, 57, 58, 87]. These
+datasets often lack a broader software context that could contribute to the generation of high-quality
+commit messages. Some recent works have considered additional contexts, such as Abstract Syntax
+Tree (AST) paths of function bodies [56] or associated issue report information [84]. However, there
+is potential to incorporate more context, including pull requests and method/class bodies containing
+the code changes. We posit that the expanded context can enhance the ability of CMG approaches
+to generate more informative commit messages. Moreover, research has revealed that a significant
+percentage of commit messages (approximately 44%) written by humans in Open Source Software
+(OSS) projects lack quality as they often miss essential “Why” or “What” information, or both [80].
+This highlights the importance of improving CMG techniques to generate commit messages that
+provide both “What” and “Why” information, especially when trained on sub-optimal datasets.
+   We present an example illustrating a commit message generated by both a human and a state-
+of-the-art Commit Message Generation (CMG) technique, FIRA [30], for a code change [2] in
+Figure 1. In this code change, an unused import statement was removed, and the table’s column
+size was modified to improve the output format. The human-written message captures the “Why”
+information “...to avoid ugly layout” and the “What” information “limit size of description”. However,
+it does not mention the change to the import statement, leaving the reason behind it unclear. The
+use of the word description in all lowercase letters may also be confusing regarding the exact
+changed entity, which should refer to a column name in the table. Furthermore, some useful code
+
+Proc. ACM Softw. Eng., Vol. 1, No. FSE, Article 34. Publication date: July 2024.
+Only diff Is Not Enough: Generating Commit Messages Leveraging Reasoning and Action...                             34:3
+
+
+context that is missing in the code change could provide valuable insights into the meaning of
+“ugly layout,” which represents the table’s column layout when printed out. FIRA, on the other
+hand, mentions the reason for removing the import statement (“unused”) but does not address
+the change to the table column or its reason. Additionally, neither the human-written message
+nor FIRA provides information about the type of maintenance activity (e.g., bug-fix, refactoring),
+making it challenging for developers to understand the purpose of the code change. We posit that
+there are other commit message quality expectations beyond “What” and “Why” information. This
+prompts us to investigate additional aspects of commit message quality in our research.
+   RQ1: What expectations do software practitioners have for commit message quality in
+addition to What and Why information?
+   To address the limitations mentioned above and generate commit messages that meet human
+expectations, we introduce OMG, Omniscient Message Generator. OMG is a CMG approach
+powered by a Large Language Model (LLM) and employs the ReAct (reasoning + actions) prompting
+strategy [89]. In our approach, we view CMG as a knowledge-intensive reasoning task. Writing a
+high-quality commit message necessitates understanding the software code base, the functionalities
+undergoing changes, and the context provided by pull requests or issue reports. Modern LLMs
+have been trained on vast amounts of source code snippets and natural language texts, showcasing
+state-of-the-art performance in generating code and text for various Software Engineering (SE)
+tasks, including automated program repair and code summarization. Thus, these LLMs have
+accumulated extensive knowledge about software development practices and have established
+semantic connections between code and natural language texts [33, 86]. Therefore, we believe that
+LLMs have the potential to comprehend code changes and generate informative commit messages.
+   To consider more contextual information and better align with commit message quality expecta-
+tions from software practitioners, we employ the ReAct prompting technique [89]. ReAct enables
+the LLM to engage in reasoning while interacting with the external world through various actions.
+In the ReAct framework, the LLM serves as a reasoning engine, determining the actions to take and
+their sequence. Actions can involve using a “tool” which represents a function for collecting external
+information to support reasoning and generating a final answer [4]. We use the state-of-the-art
+LLM, GPT-4 [9, 66] as the reasoning engine in our implementation. To enhance the factual and
+grounded nature of ReAct-based reasoning for knowledge-intensive tasks, we have developed tools
+capable of retrieving diverse sources of relevant context and supporting information. This approach
+empowers OMG to engage in dynamic reasoning, determining the types of contextual information
+needed, how to process and integrate it into commit messages, and interact with external tools to
+incorporate additional contextual information into its reasoning process. To assess the effectiveness
+of OMG, we pose the following two research questions:
+   RQ2: How does OMG perform compared to the state-of-the-art CMG technique?
+   RQ3: How do ReAct prompting strategy and our tool module that collects a broad range
+of context contribute to the overall effectiveness?
+   To answer the above two research questions, we evaluate OMG on the commits from 32 Apache
+projects used in previous SE studies [49, 59]. The results show that OMG significantly outperforms
+the compared state-of-the-art CMG technique in literature [30] in terms of widely-used human
+evaluation metrics, and the OMG-generated commit messages are mostly preferred by software
+developers as the commit messages for the code changes. However, it falls behind the compared
+CMG technique in some automatic evaluation metrics such as BLEU and ROUGE-L, which raises
+questions about the widely adopted automatic metrics in evaluating the results of CMG. We release
+a replication package at [76]. In summary, our contributions are listed as follows:
+
+
+
+                                        Proc. ACM Softw. Eng., Vol. 1, No. FSE, Article 34. Publication date: July 2024.
+34:4                                                        Jiawei Li, David Faragó, Christian Petrov, and Iftekhar Ahmed
+
+
+       • We identify additional commit message quality expectations from practitioners
+         through a mixed method empirical analysis that complements previous works.
+       • We build OMG, a ReAct-prompted LLM-powered CMG approach that has access to
+         a more diverse and larger context associated with the code change than existing CMG
+         techniques.
+       • We conduct an extensive human evaluation on the commit messages generated by our
+         approach, which suggests our approach outperforms the compared state-of-the-art CMG
+         technique significantly and software developers prefer the generated commit messages.
+
+2 BACKGROUND & RELATED WORK
+2.1 Commit Message Quality
+Commit message quality has traditionally been assessed using syntactic rules, considering factors
+such as message length, uniqueness, character limits in the title, word frequency, and the use of the
+imperative mood [22, 24]. These assessments primarily focused on syntactic features, neglecting
+semantics. Researchers have shifted their focus in recent years toward the semantic quality of
+commit messages. Tian et al. [80] defined the characteristics of a high-quality commit message,
+emphasizing the inclusion of both a clear overview of code changes (“What”) and the underlying
+reasons or justifications for those changes (“Why”). However, one limitation of their approach
+was the blind treatment of issue report/pull request links to provide “Why” information without
+considering the actual content of these links. To address this limitation, Li et al. [49] argued the
+necessity of considering both commit message content and the associated link contents when
+evaluating commit message quality. In our research, we build upon previous studies by uncovering
+additional expectations regarding commit message quality relevant to software practitioners.
+
+2.2     Commit Message Generation
+CMG approaches aim to automatically generate commit messages from software code changes
+(i.e., git diff). These techniques aim to generate commit messages for code changes automatically
+and can be broadly categorized into template-based [21, 25, 52, 72], retrieval-based [40, 41, 57, 73],
+translation-based [43, 55, 56, 58, 65, 87], and hybrid approaches [39, 56, 73, 83]. Template-based
+approaches in commit message generation techniques [21, 25, 52, 72] use predefined templates to
+create commit messages from code changes. These templates work well for certain code changes
+but struggle with non-standard cases and do not capture the underlying motivations for the
+changes. Retrieval-based approaches [40, 41, 57, 73] find similar code changes in a training dataset
+and use their associated human-written commit messages to generate a commit message for
+the target change. However, they may not work well when there are no similar changes in the
+dataset and can be affected by low-quality human-written commit messages [80]. Translation-based
+approaches [43, 55, 56, 58, 65, 87] utilize Neural Machine Translation (NMT) models to convert code
+changes into commit messages. They employ various representations, such as token sequences [65]
+and Abstract Syntax Tree (AST) paths [56]. However, the majority (90%) of generated commit
+messages are repetitive, lack information, and are poorly readable [29]. Hybrid approaches [73, 83]
+merge translation-based and retrieval-based methods to enhance CMG performance. However, they
+may suffer from limitations of both techniques, and the interaction between the two components
+can result in message quality reduction due to fusion mechanism weaknesses [39].
+    While existing CMG approaches primarily focus on the code change itself due to the limited
+information available in well-established training datasets [43, 57, 58, 87], additional context can
+enhance the quality of generated commit messages. Few works have considered contexts, such
+as modified ASTs or issue states [56, 78]. In our study, we take a step further and leverage more
+
+Proc. ACM Softw. Eng., Vol. 1, No. FSE, Article 34. Publication date: July 2024.
+Only diff Is Not Enough: Generating Commit Messages Leveraging Reasoning and Action...                             34:5
+
+
+information sources, including pull requests, issue reports, function bodies, and even class bodies,
+to provide a broader context along with code change. We also consider some previously overlooked
+expectations of commit message quality from developers when generating commit messages.
+
+2.3   Large Language Models & ReAct Prompting
+Large Language Models (LLMs) [20] have seen substantial progress in both their effectiveness
+and widespread use, thanks to recent advancements in Natural Language Processing (NLP). These
+models are pretrained [26] on vast and diverse datasets from various domains and then fine-
+tuned [68] or prompted [54] for specific downstream tasks. In addition to traditional LLMs such
+as CodeBERT [33], researchers have explored models trained with reinforcement learning from
+human feedback (RLHF) [93], such as ChatGPT [3] and GPT-4 [9, 66], to align model responses
+better with human preferences. However, these models can sometimes make factual errors, referred
+to as “hallucinations”, [19] mainly because they lack access to external information sources, leading
+to inaccuracies in recalling facts. In our study, we view the task of CMG as a knowledge-intensive
+reasoning task. Generating a high-quality commit message requires understanding the software
+repository, relevant code context, and the pull request or issue report associated with the code
+change. To mitigate the potential for hallucinations while leveraging the powerful reasoning abilities
+of LLMs, we adopt the ReAct prompting strategy [89]. ReAct has demonstrated state-of-the-art
+performance in various NLP knowledge-intensive reasoning tasks like question answering [88]
+and fact verification [79, 89]. It combines reasoning and actions in an interleaved manner, enabling
+dynamic reasoning for task execution. This approach allows the model to create and adapt its
+thoughts for action (reason to act). It interacts with external environments, such as a code interpreter,
+to incorporate additional information into its reasoning process (act to reason).
+   In ReAct prompting, the availability of actions or tools is crucial. Studies in NLP have demon-
+strated that ReAct performs better when reliable information retrieval tools are provided, especially
+for knowledge-intensive reasoning tasks [89]. In our research, we have developed tools designed
+to gather a wide range of relevant context information associated with code changes, including
+pull requests and issue reports, method bodies, and class bodies that contain the code changes.
+Additionally, we prompt the LLM and provide the necessary tools to ensure that it generates commit
+messages that align more closely with human expectations.
+
+3 METHODOLOGY
+In this section, we first present the empirical analysis that we applied to identify the expectations
+software practitioners have about commit message quality. Then, we present the design of OMG.
+
+3.1   Empirical Analysis
+We conducted a mixed-method empirical analysis that consists of a large-scale online survey, data
+mining, and manual analysis as shown in Figure 2. The goal is to understand what other quality
+expectations software practitioners have in addition to What and Why information.
+3.1.1 Large Scale Online Survey. In this phase, we conducted a survey involving active OSS devel-
+opers who contribute to Apache projects. We chose Apache projects because they have structured
+contribution processes [6], a history of development, and are well-studied in software engineering
+research [15, 23, 36, 44, 49, 59]. This allowed us to collect insights into commit message quality
+expectations in established OSS projects.
+Survey Design: Our survey consisted of six questions, a combination of multiple-choice and
+open-ended questions. It covered demographics (Q2-Q3), awareness of commit message guidelines
+(Q4), and expectations for commit message quality, including “What” and “Why” information
+
+                                        Proc. ACM Softw. Eng., Vol. 1, No. FSE, Article 34. Publication date: July 2024.
+34:6                                                        Jiawei Li, David Faragó, Christian Petrov, and Iftekhar Ahmed
+
+
+
+
+                                     Fig. 2. Overview of our empirical analysis
+
+
+(Q5). We also provided text-entry boxes for participants to share any guidelines they knew and
+additional expectations. Additionally, we inquired if they were interested in evaluating generated
+commit messages (Q6). To refine the survey and ensure clarity, we conducted five pilot studies with
+participants who had open-source software experience. The participants for the pilot studies were
+identified via snowball sampling [37]. Pilot responses were used solely for improving questions
+and were not part of the final results.
+Survey Participants: We identified participants from the 32 Apache projects studied and curated
+by Mannan et al. [59]. We used the GitHub API [64] to mine contributor emails from these 32
+projects. After removing emails of accounts that were deleted or private, we were left with 2,771
+developer email addresses in total.
+Survey Responses: We conducted the survey using Qualtrics as the distribution platform following
+university-approved Institutional Review Boards (IRB) protocol. We initially emailed the survey to
+2,771 developers, with 114 emails bouncing, resulting in 2,657 valid email recipients. To enhance
+participation, we followed recommended practices [74], including personalized invitations and
+anonymity assurance. A reminder email was sent after the first week, and the survey remained
+open for two weeks. We received 93 responses during this period, achieving a response rate of
+3.50%, consistent with response rates in other software engineering studies [80].
+Survey Data Analysis: In our survey, a significant portion of respondents (55.26%) had 2 to 10
+years of experience in OSS development, while 31.58% were seasoned programmers with over
+20 years of programming experience. We employed both quantitative and qualitative methods
+for analysis. Closed-ended responses were quantitatively analyzed, while open-ended answers
+underwent a card sorting process [94]. Two authors conducted this process, initially categorizing
+responses into codes, followed by discussions to group them into high-level clusters. The authors
+further refined and organized these clusters into meaningful themes. Themes that aligned with the
+definitions of “What” or “Why” information were excluded from the analysis [80].
+3.1.2 Data Mining. To gain a more generalized understanding of software practitioners’ expecta-
+tions for commit message quality, we planned to investigate the relevant artifacts on Github [8].
+We conducted our analysis on the training dataset sourced from StarCoders [51], which comprises
+783GB of source code, 54GB of GitHub Issues and pull requests, and 32GB of GitHub commits
+collected from various permissively licensed GitHub repositories [47]. This dataset includes natural
+language conversations from GitHub pull requests and issue reports, where developers may have
+discussed their expectations, suggestions, or criticisms regarding commit message writing. To
+ensure data quality, StarCoders implemented stringent quality assurance measures, including the
+removal of auto-generated texts, bot comments, and deduplication, resulting in conversations that
+reflect human intentions. We specifically extracted messages containing the term “commit message”,
+resulting in a set of 44,606 messages related to commit messages for analysis.
+   To extract meaningful expectations about commit message quality from conversations, we used
+BERTopic [38], a topic modeling technique that employs transformers and class-based TF-IDF
+
+Proc. ACM Softw. Eng., Vol. 1, No. FSE, Article 34. Publication date: July 2024.
+Only diff Is Not Enough: Generating Commit Messages Leveraging Reasoning and Action...                             34:7
+
+
+to extract semantic topics. This topic modeling technique has recently gained popularity and
+provided promising results in previous studies [16, 28, 70, 81, 90]. Compared with traditional
+topic modeling approaches like LDA [18], BERTopic generates contextual representations for the
+documents and enables identifying semantic relationships between them. In contrast, traditional
+techniques rely on bag-of-words vector representations, which fall short in extracting semantics
+efficiently. In this study, we ran BERTopic in four steps. First, for each conversation message that
+contains “commit message”, we conducted widely-used NLP pre-processing procedures such as word
+lemmatization and removing URLs, unnecessary white spaces, punctuation, and stop words [77].
+Then, we fed them as input to BERTopic to generate embedding representations. The next step
+was to reduce the dimensionality of these embeddings and create clusters of semantically similar
+messages. Finally, with the help of a class-based TF-IDF approach or c-TF-IDF, BERTopic calculated
+the significance of individual terms within the clusters and extracts representations of topics.
+Following previous works [28], the BERT language model we used for embedding is SBERT [69].
+We used HDBSCAN [60] for clustering, while UMAP [61] was used for dimensionality reduction.
+BERTopic autonomously chose the number of topics to extract, and towards the end of the process,
+merged any topics exhibiting high similarity based on their c-TF-IDF representations through a
+subsequent use of HDBSCAN. To further ensure we extracted the most meaningful topics from the
+messages that reflect expectations of commit message quality, we also manually checked all the
+topics extracted by BERTopic with different values of its hyper-parameters such as the number of
+words per topic, n-gram range of topic representation, and the minimum size of topics. The aim was
+to make sure the extracted topics are not negatively affected by a specific set of hyper-parameters.
+   After applying BERTopic to the conversation messages, we initially obtained 478 topics. To
+narrow down and select the most relevant topics reflecting developers’ expectations about commit
+message quality, we followed a structured process. We chose the top 100 topics with the largest
+number of conversation messages, which accounted for 44.8% of the messages (19,987 messages).
+Two authors independently reviewed these topics to identify those that were meaningful and
+pertinent to developers’ expectations regarding commit message quality. After this review, we
+were left with 20 topics. Finally, we excluded topics that essentially fell under the categories of
+“What” and “Why” information in commit messages, resulting in six topics. Due to space limits, the
+complete results of the mined topics are provided in our replication package [76].
+
+3.1.3 Manual Analysis. From our online survey (Section 3.1.1) and data mining (Section 3.1.2),
+we found software practitioners follow a variety of commit message writing guidelines, which
+could contain detailed expectations about commit message quality. To make our empirical analysis
+comprehensive, we manually examined 80 commit message writing guidelines. These guidelines
+include the collected guidelines from Tian et al. [80], and the ones mentioned by our survey
+respondents (34.4% of the survey respondents were aware of commit message writing guidelines,
+and they provided the links of the guidelines). In addition, we used Google search engine with the
+phrase “commit message writing guideline”. In the top 100 records sorted by relevance, we manually
+selected and studied the guidelines. Then, two authors independently examined all guidelines using
+the same two-step card sorting process [94]. Each of them evaluated the guidelines and categorized
+the potential commit message quality expectations in the first step. Then, these two authors met
+to discuss the categories. Next, the existing categories were further categorized into high-level
+clusters. Finally, The authors checked the categories to refine them and grouped them into more
+useful themes that reflect the commit message quality expectations from software practitioners. In
+this study, we included the themes that were mentioned by the largest number of studied guidelines
+and eliminated those themes that fall into “What” or “Why” information [80]. All the analyzed
+guidelines and themes are provided in our replication package [76].
+
+                                        Proc. ACM Softw. Eng., Vol. 1, No. FSE, Article 34. Publication date: July 2024.
+34:8                                                        Jiawei Li, David Faragó, Christian Petrov, and Iftekhar Ahmed
+
+
+
+
+                                Fig. 3. Overview of our LLM-powered CMG agent
+
+
+3.2    Omniscient Message Generator (OMG)
+In this work, we introduce OMG, an LLM-powered CMG approach utilizing the ReAct (reasoning +
+actions) prompting strategy with various tools that retrieve a broad range of context and supportive
+information. As shown in Figure 3, OMG consists of two main modules: a tool module and an LLM
+module. The tool module provides necessary functions that either retrieve the external context
+or supportive information for the LLM module, while the LLM module reasons about the current
+integrated knowledge and context using a state-of-the-art LLM, GPT-4, to decide whether it needs
+to call a tool or which tool to call to support future reasoning, tool usage, and final commit message
+generation. We focus on the Java programming language in our study because it is widely used
+in industry and extensively studied in academic research [78]. Additionally, our comparison with
+the state-of-the-art CMG technique FIRA [30] requires us to use Java as our target programming
+language to ensure a fair evaluation.
+3.2.1 Tool Module. Since we deployed ReAct prompt engineering technique on the LLM (i.e.
+GPT-4), the LLM needs to “act” to support its reasoning and decision making.
+   In this module, we built six tools with the goal of collecting useful information for the LLM when
+reasoning and deciding the next steps.
+Important File(s) Identifier One of the main commit message quality expectations from software
+practitioners in our empirical analysis (Section 5.1) is that the information about “important code
+changes” should be put in the commit message, as one of our survey respondents stated [S-1]1 “A
+structure similar to the ‘inverted pyramid’ of good news writing, where the most important stuff comes
+first and is then elaborated on below.” However, our empirical analysis does not provide any concrete
+information about what an “important code changes” could be like. Thus, we need to define what
+constitutes an important code change. In this study, we proposed a coarse-grained definition that
+an important code change should be in a file that most other files in the project depend on. Thus, a
+change in this file would be able to affect all the other dependent files, which might have a larger
+impact on the whole system than files with less such dependencies. To validate this definition, we
+sent another follow-up question to the eight developers who had indicated important code change
+as an expectation in their survey responses, asking whether they agree with our definition. The
+responses showed all of them agreed. Also, file dependency has been treated by researchers as an
+important feature for predicting whether a commit would introduce a defect or not [35].
+   To identify the important file with the most other files depending on it, we used the same
+approach as Gesi et al. [35], that is, we used Understand [14], a widely-used static analysis tool, to
+identify the changed file’s inward dependencies (i.e. the number of other files that depend on it).
+1 S-N refers to survey participant number
+
+
+
+Proc. ACM Softw. Eng., Vol. 1, No. FSE, Article 34. Publication date: July 2024.
+Only diff Is Not Enough: Generating Commit Messages Leveraging Reasoning and Action...                             34:9
+
+
+Pull Request & Issue Report Retrievers: These two tools are responsible for retrieving the
+associated pull request and issue report contents. The rationale for collecting these two information
+sources is that it’s a common practice for developers to refer to existing issue report or pull request
+as a way of providing “Why” information in the commit messages [49, 80].
+   To retrieve pull request/issue report content, we first searched the commit url that contains the
+code change for any referenced Github pull request and Github issue report urls using Beauti-
+fulSoup [7] as the HTML parser. Then, we used PyGithub [13] to retrieve the pull request/issue
+report content based on the collected urls. In this process, only the pull request/issue report titles
+were collected as the titles of issue reports/pull requests usually summarize all valuable informa-
+tion [49, 91, 92]. In addition, Apache Software Foundation projects also rely on Jira [10], an issue
+tracking system, to report issues and software bugs [5]. Thus, we considered the issue title in any
+referenced Jira issue report as well.
+Commit Type Classifier: Commit types represent the types of software maintenance activities of
+the code changes. This information is shown to be expected by software practitioners (Section 5.1) in
+commit messages. Existing works [48] have mainly considered the following software maintenance
+types identified by Mockus et al. [63]: 1) Corrective: fixing faults or software bugs. 2) Perfective:
+improving the system and its design and 3) Adaptive: introducing new features into the system.
+   Combined with developers’ expectations in the commit message writing guidelines (Section 5.1),
+we further refined the Perfective category by dividing it into Style and Refactor. Style exclusively
+represents code format changes such as fixing redundant white-space and adding missing semi-
+colons, while Refactor means code refactoring activities that adjust the internal code structure of
+software without changing its observable behavior.
+   Since LLMs like GPT-4 have been pre-trained on billions of code snippets and natural language
+texts, we decided to leverage the power of LLMs as our classifier. Specifically, we prompted GPT-4
+with the definitions of code change (i.e. the representation after running the command git diff ), the
+descriptions of the four software maintenance activities we needed it to classify, and the query code
+change. It’s worth mentioning that, unlike previous works that used commit message keywords,
+we only input code change to this classifier since our goal was to generate a commit message given
+a code change, (The complete prompt of the classifier is provided in our replication package [76].)
+that is, the commit message would not be available for the classification. Finally, the LLM returns
+the code change’s maintenance type. We evaluated the performance of our LLM-prompted classifier
+by comparing with the state-of-the-art commit classification technique [48] trained only with code
+change features.
+   We evaluated the performance of our LLM-prompted classifier on a dataset provided by Levin et
+al. [48] where 1,151 commits in Java were manually labeled with the three maintenance activities
+(Corrective, Perfective, and Adaptive), and compared the performance of our classifier with theirs.
+   Since Levin et al. only reported the accuracy of their classifiers trained with code change features,
+we also calculated the accuracy to compare with their reported performance. As a result, we achieved
+an accuracy of 53.6%, which is comparable to the reported accuracy of their classifiers implemented
+with different machine learning algorithms trained with code change features (48.8%-54.3%).
+Method & Class Summarizers: In this study, we considered two types of software context
+information that are associated with the code change: method and class that the code change
+is located in, since these two types of context information would cover almost all possible code
+changes except class docstrings and import statements. Also, we believe that the information about
+method and class could contribute to high-quality commit message generation as researchers have
+found that developers paid attention to source code entities (i.e. class, method) in close proximity
+when making code changes [46].
+
+
+                                        Proc. ACM Softw. Eng., Vol. 1, No. FSE, Article 34. Publication date: July 2024.
+34:10                                                       Jiawei Li, David Faragó, Christian Petrov, and Iftekhar Ahmed
+
+
+ Table 1. The Evaluation of our LLM-based Class Summarizer compared with ClassSum from Li et al. [50]
+
+                                    Approach          BLEU METEOR ROUGE-L
+                                    ClassSum (code)    4.74 12.23   27.42
+                                    ClassSum (r-code) 5.83  13.46  28.03
+                                    Ours              8.85  14.82   23.65
+
+
+
+
+    Since LLMs have fixed context lengths that enforce upper limits on the length of input sequences
+that they can handle at evaluation time [82], directly providing the source code of all the changed
+methods and classes to the LLM module may exceed the LLM’s context length. To resolve this
+problem, we relied on the natural language summary of method and class. Since LLMs have been
+trained on billions of lines of code and natural language texts (i.e. code comments, docstrings etc.),
+they are able to capture different code semantics and establish semantic connections between code
+and natural language texts [33, 86]. So we posit natural language summaries instead of the source
+code would not bring noticeable negative impacts on the effectiveness of capturing the information
+in the code by the LLM.
+    To build these two tools, we first used JavaParser [75], a widely-used tool by researchers to
+extract Java program units [42, 85], to extract the method bodies and the names of the classes that
+contain the code changes from both the file versions before the change and after. For method body
+summarization, we leveraged a state-of-the-art method-level code summarization technique that
+could generate summaries for a method body [34].
+    For class summarization, we tried to utilize a state-of-the-art class-level code summarization
+technique by Li et al. [50]. However, they did not make their implementation publicly available.
+We contacted the authors but received no response. LangChain [11] has recently proposed a code
+understanding agent technique [12] where relevant source code files and code understanding query
+(i.e. What classes are derived from class A?) are input to an LLM to get a response that helps
+developers understand and improve the code files. We utilized this agent powered by GPT-4 with
+the input of the changed files and a question about the functionality summary of the changed class
+name to collect the class summary. We then evaluated the class summarization performance of this
+code understanding agent on a class summary dataset from Li et al. [50].
+    Regarding changed class docstrings and import statements that are located outside of any class,
+the tools also indicate the code changes are either class docstrings or import statements in the
+response if being called by the LLM module.
+    We evaluated our class summarizer’s performance on a dataset from Li et al. [50] that contains
+pairs of Java class and summary from OSS projects. We evaluated the code understanding agent
+from LangChain by prompting the LLM (no model training) with questions and source code files. We
+evaluated on Li et al. cross-projects dataset and compared with the performance of ClassSum. Due
+to our financial budget and the costly expense of using GPT-4, we could not generate summaries
+for all 17,266 classes in the cross-projects dataset. Therefore, we randomly sampled 376 classes
+(confidence level 95%, margin of error 5%) to generate summaries and evaluate the performance.
+    We compared our class summarizer with their state-of-the-art approach (ClassSum) trained with
+both the original source code and the reduced source code where they reduced the class code by
+only keeping class and method signatures, and attribute names to fit into their encoding model.
+Following their paper, BLEU, METEOR, and ROUGE-L were calculated as performance metrics. We
+show the performance in Table 1. The results show that our class summarizer has a comparable
+performance with ClassSum, which indicates the effectiveness of our tool in summarizing Java
+classes.
+
+Proc. ACM Softw. Eng., Vol. 1, No. FSE, Article 34. Publication date: July 2024.
+Only diff Is Not Enough: Generating Commit Messages Leveraging Reasoning and Action...                            34:11
+
+
+Git Diff Retriever: To make our implementation more flexible since the tools we built require
+some commit meta-data, including commit SHA, repo name, and associated pull request/issue
+report, we set commit url instead of code change (represented by running git diff command) as
+the input to our approach so that the tools can retrieve the relevant information by using the
+corresponding meta-data in the url. We built a helper tool, git diff retriever, in addition to the tools
+in the tool module to collect the raw code change (represented by running git diff command) from
+the input commit url by using Github API.
+
+3.2.2 LLM Module. With the various tools built in the tool module in Section 3.2.1, the LLM
+is equipped with the necessary tools to “act” with. In this section, we introduce the design and
+implementation of our LLM module. We used the LangChain framework to implement our LLM
+module. We selected GPT-4 as our target LLM since it’s a state-of-the-art LLM that has demonstrated
+powerful reasoning abilities [66]. Figure 4 illustrates our prompt template for the CMG task. Our
+prompt consists of three parts: a base prompt, a tool prompt, and a reasoning prompt. In the base
+prompt, we first instructed the LLM the task is to generate a commit message for the code change
+in a commit url and provide the corresponding git diff retriever tool for retrieving the raw code
+change. Second, we described the definition of code change representation in detail. Third, we
+specified the developer-expected commit message writing format (Section 5.1). In the tool prompt,
+we prompted the model to use tools to collect the relevant context information, otherwise it would
+tend only to use its own internal knowledge, which may lead to factual errors [89]. For example, to
+describe important code changes, we provided the prompt as “you should use a tool to identify the
+most important changed file(s). When generating description and body, you should focus more on the
+code changes in this file." In addition, the usage of each tool in our tool module was provided so that
+the LLM knows which and how to use a tool under a specific circumstance when reasoning. Finally,
+the ReAct reasoning and action trajectory template was provided in the reasoning prompt for the
+model to follow when generating the commit messages. For the base prompt and tool prompt,
+we followed the trial-and-error process by iteratively refining the prompt based on the manual
+evaluation results of the generated messages on a set of sample commits. We directly adopted the
+reasoning prompt by LangChain [4]. Due to space limit, we put the complete version of the prompt
+in our replication package [76].
+   Our study does not involve any model training or fine-tuning since we collected responses via
+prompting the LLM. Due to the costly expense of using GPT-4 ($0.03 per 1k prompt tokens and
+$0.06 per 1k completion tokens), we performed greedy decoding with temperature of 0 to get the
+most deterministic results following the experimental settings of previous works [53, 67]. To ensure
+the LLM’s output was the most deterministic for generating commit messages, we conducted a
+small experiment with varying temperatures (0, 0.2, 0.4, 0.6, 0.8) on ten randomly sampled code
+changes (due to the expense of using GPT-4 and our financial restrictions, we did not perform this
+experiment on all targeted code changes in the study). We repeated the experiment on every code
+change one hundred times following existing research with LLMs [34] and manually checked the
+generated messages. As a result, we found that a temperature of 0 gave the most stable generation
+with no observable semantic variance.
+
+3.3 Ablation Study
+We performed an ablation study to investigate the effectiveness of each component in OMG. The
+major components include (1) the base prompt (2) the tool and reasoning prompts for ReAct
+prompting strategy (3) the tool module that retrieves a broad range of relevant context information
+associated with the code change. There exist three variants of OMG that can generate commit
+messages: (1) the LLM only prompted by the base prompt without tool module, (2) the LLM
+
+                                        Proc. ACM Softw. Eng., Vol. 1, No. FSE, Article 34. Publication date: July 2024.
+34:12                                                       Jiawei Li, David Faragó, Christian Petrov, and Iftekhar Ahmed
+
+
+
+
+                                   Fig. 4. The prompts used in our LLM module
+
+
+prompted by all three prompts without tool module, (3) the LLM prompted by the base prompt
+with the tool module. Since having tools to collect external information is an intrinsic part of ReAct
+(reasoning + actions) prompting strategy so that the LLM can use the external information to do
+reasoning, leaving only our three prompts without the tool module would seriously undermine the
+effectiveness of this technique as the LLM can not “act”, where it only reasons based on its internal
+knowledge without external information support, which may lead to fact hallucination and error
+propagation [89]. On the other hand, the LLM would not be able to utilize the tools if we retain
+only the tool module with the base prompt. Therefore, we experimented with the approach variant
+that consists of only our base prompt and GPT-4, which is not ReAct-prompted and does not have
+access to any tools in our tool modules (it is denoted as OMG_ReAct-). The base prompt is shown in
+Figure 4. Due to space limits, we provide the complete base prompt in our replication package [76].
+
+4 EXPERIMENTAL EVALUATION
+4.1 Compared CMG Technique
+Since we targeted our experiments on Apache projects, we need to run the existing state-of-the-art
+CMG techniques that are input with the raw code changes (the representation after running git diff )
+from Apache projects in order to compare fairly with these techniques. Most recent state-of-the-art
+techniques such as RACE [73] and others [39, 84] require special code change pre-processing that
+is not available, so we selected the most recent state-of-the-art technique with the availability of all
+the necessary data processing, namely, FIRA [30]. We used the implementation in their publicly
+available replication package.
+
+Proc. ACM Softw. Eng., Vol. 1, No. FSE, Article 34. Publication date: July 2024.
+Only diff Is Not Enough: Generating Commit Messages Leveraging Reasoning and Action...                            34:13
+
+
+4.2   Dataset
+We evaluate OMG on the code changes in 32 Apache projects in Java curated by Mannan et al. [59]
+and used by previous works [32, 49]. We decided to focus on Apache because its projects follow a
+strict and well-defined code contribution procedure [6], and they are well-established OSS projects
+that have been the subject of numerous prior SE studies [15, 23, 36, 44, 49, 59]. We believe its strict
+code contribution procedure would also make retrieving relevant and useful context by our tool
+module such as pull request and issue report easier. In addition, we asked Apache developers to
+evaluate the generated commit messages in Section 4.3.2. Since these developers and the code
+changes we generated commit messages for are from the same organization, we believe using code
+changes from Apache can make our human evaluation results most effective and generalizable.
+   In total, we collected 520,306 commits from these Apache projects. For a fair comparison with
+FIRA, we experimented with only those code changes that FIRA could generate commit messages,
+that is, we removed those commits that their pre-processing scripts also removed [30, 43, 87]. To be
+more specific, commits that changed files other than java files, rollback/merge commits, commits
+that resulted in diffs that are larger than 1 MB, and duplicate commits were removed. This process
+left us with 35,431 commits. Due to the costly expense of using GPT-4 and the heavy manual labor in
+evaluating the generated commit messages (Section 4.3.2), we used stratified random sampling [17]
+to sample 381 commits from the remained 35,431 commits of all selected Apache projects for the
+evaluation of OMG (confidence level 95%, margin of error 5%).
+
+4.3   Evaluation Metrics
+4.3.1 Automatic Evaluation Metrics. We used the commit messages manually written by the devel-
+opers in the selected Apache projects as the references. Following previous CMG works [30, 39,
+43, 56, 73], we used the widely-adopted metrics, BLEU, ROUGE-L, and METEOR to measure the
+similarity between the generated commit message with the reference.
+
+4.3.2 Human Evaluation Metrics. To further evaluate the quality of commit messages generated by
+OMG and the state-of-the-art, we conduct an extensive human evaluation. Specifically, we asked
+four researchers with at least five years of experience in Java development to independently evaluate
+the commit messages. We used all 381 code changes that we sampled in Section 4 to perform this
+study. For each code change, the researchers were shown the human-written commit messages
+and the generated messages from OMG, FIRA, and OMG without ReAct prompting or tools in the
+tool module (for ablation study in Section 5.3), which resulted in 1,143 generated messages and 381
+human-written ones (1,524 in total) as our evaluation subjects. To ensure fairness, the researchers
+were not aware of where the messages had been generated from including human-written ones.
+For the human evaluation metrics, we investigated existing CMG studies to collect the metrics
+that have been used by researchers [30, 39, 73, 84]. After collecting all metrics, we merged those
+semantically similar ones into one metric to avoid repetition. Then, we merged the metrics with
+the expectations we identified in Section 5.1. The merging processes involved discussion between
+the researchers using a negotiated agreement till no further merging was possible. Finally, we
+set four metrics: (1) Rationality which reflects whether the commit message provides a logical
+explanation for the code change (Why information), and provides the commit type information. (2)
+Comprehensiveness which reflects whether the message describes a summary of what has been
+changed (What information), and also covers relevant important details (i.e. whether the message
+misses to describe the code changes in a changed file (Section 5.1)) (3) Conciseness indicates
+whether the message conveys information succinctly, ensuring readability and quick comprehension.
+and (4) Expressiveness which reflects whether the message content is grammatically correct and
+
+                                        Proc. ACM Softw. Eng., Vol. 1, No. FSE, Article 34. Publication date: July 2024.
+34:14                                                       Jiawei Li, David Faragó, Christian Petrov, and Iftekhar Ahmed
+
+
+fluent. Each participant was asked to score all the 1,524 messages in terms of these metrics on a 5-
+point Likert scale (0 for poor, 1 for marginal, 2 for acceptable, 3 for good, and 4 for excellent). During
+the commit message scoring process, participants were allowed to check the context associated
+with the code change including the code change itself, the source code file that contains the code
+change, the associated pull request/issue report, and the project file structure.
+   Next, we asked 21 Apache OSS developers who had shown interest in evaluating commit messages
+during the earlier survey. The participants were divided into seven groups with three developers per
+group. Since it is manually demanding for the developers to examine all 381 code changes and their
+commit messages, we randomly sampled ten code changes and their corresponding human-written,
+FIRA-generated, and our OMG-generated commit messages for each group to score. Each developer
+would have 30 commit messages, ten code changes, and their associated context to read and reason
+about, which we believe are already a large amount of workload for them.
+   To ensure the developers complete the evaluation as more workload has been proved to decrease
+the completion rate from surveyed participants [74], and since the evaluation from the researchers
+shows that the OMG performs better than OMG_ReAct- (more details are provided in Section 5.3),
+we only provided messages generated by human, FIRA, and OMG without OMG_ReAct- to these
+survey respondents. Each group of three developers independently evaluated a set of ten code
+changes and their corresponding commit messages. We ensured that different groups received
+different sets of ten sampled code changes and commit messages to improve the generalizability
+of our results. The scoring process was similar to that with the four researchers, with developers
+unaware of the source of the commit messages and scoring based on the predefined metrics. They
+were also given access to the relevant software context. Additionally, they were asked to select
+their preferred commit message for each code change
+
+5 RESULTS
+In this section, we present the results from our empirical analysis.
+
+5.1 RQ1: Commit Message Quality Expectations
+From our mixed method empirical analysis, we find several frequently mentioned expectations
+about commit message quality in addition to What and Why. The complete results of the empirical
+analysis are in our replication package [76] due to space limits. We list the expectations below:
+   1. Concise Message: From the survey, 30 (32.3%) of the respondents indicate a concise and
+to-the-point writing with the number of words restricted as an expectation. One of our extracted
+topics through BERTopic (125 conversation messages) also confirms this expectation.
+   2. Consistent Format: Based on our survey results, 49 respondents (52.7%) identified the expec-
+tation of having a consistent commit message writing style, format, or pattern across all commits in
+a project. This aligns with the general tendency of developers to focus on commit message writing
+format, as indicated by 84 conversation messages in our data mining results. Additionally, 44 out
+of 80 (55%) of the guidelines we studied explicitly suggest formatting expectations for commit
+messages. Therefore, we define a commit message writing format that consists of a header (limited
+to 50 characters) written in the imperative mood. The header should contain a description and
+commit type (i.e., maintenance activities). A blank line separates the message body from the header.
+The description in the header should provide the necessary What information, while the body
+should provide Why. For this study, we focus on the header and body when generating commit
+messages since footers are mainly for personal sign-off information and referenced URLs.
+   3. Grammatically Correct and Easy to Read/Understand: In the survey, 34 out of 93 (36.6%)
+participants agree that the commit messages should be written in correct grammar for readability.
+
+Proc. ACM Softw. Eng., Vol. 1, No. FSE, Article 34. Publication date: July 2024.
+Only diff Is Not Enough: Generating Commit Messages Leveraging Reasoning and Action...                            34:15
+
+
+                 Table 2. Human Evaluation (by researchers) Results on Commit Messages
+
+                  CMG Approach Rationality Comprehensiveness Conciseness Expressiveness
+                  Human-written   2.963         3.381          3.929         3.819
+                  FIRA            1.241         1.559           3.908        3.730
+                  OMG            3.622          3.753           3.743        3.987
+                  OMG-ReAct-      3.226         3.351           3.260        3.979
+
+
+
+In addition, the Zulip Commit Guideline [95] in one of our extracted topics (104 conversation
+messages) also suggests the importance of grammatical correctness in commit messages.
+   4. Important Changes Described First: In our survey, eight of the respondents (8.6%) indicate
+in the open-ended question that the important code change should be described in the commit
+message as one of the respondents stated [S-1] “A structure similar to the ‘inverted pyramid’ of
+good news writing, where the most important stuff comes first and is then elaborated on below." Also,
+another respondent claimed [S-2] that “important changes are prone to have a larger impact on
+software systems than other changes, make sure to describe them in the commit message."
+   5. Commit Type Described: 40 out of the 80 (50.0%) analyzed guidelines claim the software
+maintenance types, including bug-fix, new feature addition, style, and code refactoring, should be
+explicitly mentioned in the commit messages.
+   6. Additional Context for Better Understanding: In addition to a summary of the code change
+(What information), 39 out of 80 (48.8%) examined guidelines indicate that additional contextual
+information about the code change such as the source code, algorithm, and branch information
+should be provided for better code change comprehension.
+
+5.2   RQ2: Overall Effectiveness of OMG
+In this section, we present the evaluation results of the overall effectiveness of OMG.
+5.2.1 Human Evaluation. Table 2 shows the evaluation results from the four researchers. For each
+commit message, we take the average score in terms of each metric provided by the four researchers
+as the final evaluation score for that message.
+   We analyze the score difference between OMG and human, OMG and FIRA, by using Welch’s t-
+test [71] and effect size using Cohen’s D [62]. Our approach outperforms FIRA in terms of Rationality
+(Welch’s t-test, p-val<1.119e-99, Cohen’s D(1.800, large)), Comprehensiveness (Welch’s t-test, p-
+val<3.072e-103, Cohen’s D(1.843, large)) and Expressiveness (Welch’s t-test, p-val<5.028e-08, Cohen’s
+D(0.400, moderate)). In addition, OMG also generates better messages than the human-written ones
+in Rationality (Welch’s t-test, p-val<8.000e-12, Cohen’s D(0.505, moderate)), Comprehensiveness
+(Welch’s t-test, p-val<3.003e-07, Cohen’s D(0.376, moderate)) and Expressiveness (Welch’s t-test,
+p-val<1.816e-07, Cohen’s D(0.383, moderate)).
+   The reason for falling behind in Conciseness could be that LLM frequently writes lengthy sentences
+to explain What and Why, and provides redundant sentences such as “there is no pull request or
+issue report associated with this change" and “Refactor, the change only improved the code structure
+without changing the behavior of the code." Making the messages not succinct, and hampering the
+quick comprehension of the code changes which lowers the Conciseness score.
+   Some potential reasons for the ineffectiveness of FIRA include that it only generates one-sentence
+long patterned commit messages and does not have access to additional context information other
+than what is in the code change. Also, the code and natural language knowledge learned by the LLM
+and its reasoning abilities on the knowledge and the retrieved context might also have contributed
+to the success of our approach.
+
+                                        Proc. ACM Softw. Eng., Vol. 1, No. FSE, Article 34. Publication date: July 2024.
+34:16                                                       Jiawei Li, David Faragó, Christian Petrov, and Iftekhar Ahmed
+
+
+                   Table 3. Human Evaluation (by developers) Results on Commit Messages
+
+                    CMG Approach Rationality Comprehensiveness Conciseness Expressiveness
+                    Human           2.414         2.576          3.171         3.005
+                    FIRA            1.586         2.029           2.862        2.662
+                    OMG            3.367          3.443           2.662        3.533
+
+
+   We also asked Apache OSS developers to score the messages (Section 4.3.2). As explained in
+Section 4.3.2, we only provided messages generated by human, FIRA, and OMG without OMG_ReAct-
+to our survey respondents who had indicated an interest in evaluating commit messages due to the
+heavy workload and completion rate concerns. All 21 participants finished the evaluation.
+   As shown in Table 3, OMG outperforms FIRA in terms of Rationality (Welch’s t-test, p-val<1.645e-
+48, Cohen’s D(1.639, large)), Comprehensiveness (Welch’s t-test, p-val<1.812e-35, Cohen’s D(1.338,
+large)), and Expressiveness (Welch’s t-test, p-val<6.632e-17, Cohen’s D(0.853, large)). And it also
+generates better commit messages than human in terms of these three metrics (Rationality (Welch’s
+t-test, p-val<8.165e-17, Cohen’s D(0.850, large)), Comprehensiveness (Welch’s t-test, p-val<6.613e-
+17, Cohen’s D(0.853, large)), and Expressiveness (Welch’s t-test, p-val<9.872e-09, Cohen’s D(0.572,
+moderate))). More importantly, developers preferred our OMG-generated commit messages as the
+final commit messages for 61.4% of the code changes, while they preferred FIRA only for 10.5%
+and human-written for 28.1%. Overall, OMG generates commit messages with higher Rationality,
+Comprehensiveness, and Expressiveness than the FIRA and human written message.
+5.2.2 Automatic Evaluation. Table 4 shows the results of evaluation using commonly-used metrics
+with human-written commit messages as the reference. While our OMG-generated commit messages
+are mostly preferred by Apache developers and scored higher in the human evaluation by both
+researchers and developers (Section 5.2.1), OMG falls behind in terms of BLEU and ROUGE-L
+compared with FIRA. This indicates the shortcomings of these automatic metrics in terms of
+evaluating the performance of the CMG task in terms of what matters to the human. Our results
+highlight that blindly treating human-written commit messages as the reference in calculating
+BLEU, METEOR, and ROUGE-L negatively impacts the evaluation results since human-written
+commit messages have been shown to have quality issues [49, 80]. Further research is needed to
+come up with an appropriate metric capable of addressing the shortcomings.
+5.2.3 Successful Case. We take the code change from Section 1 (Figure 1) as a successful case
+where OMG achieves higher human evaluation scores than both human and FIRA. We already
+described the limitations of the human-written and FIRA-generated messages in Section 1. For our
+OMG-generated message, it clearly describes the code change type for developers to understand
+the maintenance activity performed in this code change“the changes are part of a code refactoring
+effort and do not alter the functionality...". Additionally, it not only describes the summary of the
+code change in detail (“unused imports are removed from...", “...Description column ... is set to 50"),
+but also illustrates the reasons behind the code change (“...is set to 50 to improve the readability of
+the output"). The message is written in correct grammar and follows the writing format. It provides
+a more thorough description of the code change than both FIRA and human-written messages.
+
+5.3 RQ3: Ablation Study
+As shown in Table 2, the average human evaluation scores given by researchers for OMG_ReAct- are
+lower than that of OMG in terms of Rationality (Welch’s t-test, p-val<4.032e-08, Cohen’s D(0.403,
+moderate)), Comprehensiveness (Welch’s t-test, p-val<2.079e-11, Cohen’s D(0.494, moderate)), and
+Conciseness (Welch’s t-test, p-val<2.259e-14, Cohen’s D(0.566, moderate)). This indicates that ReAct
+
+Proc. ACM Softw. Eng., Vol. 1, No. FSE, Article 34. Publication date: July 2024.
+Only diff Is Not Enough: Generating Commit Messages Leveraging Reasoning and Action...                            34:17
+
+
+                        Table 4. Automatic Evaluation Results on Commit Messages
+
+                                   CMG Approach BLEU ROUGE-L METEOR
+                                   FIRA         10.19  11.66  3.92
+                                   OMG           2.50  7.83   8.39
+                                   OMG-ReAct-    2.44  8.04   8.63
+
+
+
+
+                                   Fig. 5. Example of adding a main entry
+
+
+prompting strategy with tools is helpful for generating high-quality commit messages that align
+with human expectations. However, its scores are still higher than FIRA in terms of Rationality
+(Welch’s t-test, p-val<6.888e-72, Cohen’s D(1.454, large)), Comprehensiveness (Welch’s t-test, p-
+val<9.359e-69, Cohen’s D(1.414, large)), and Expressiveness (Welch’s t-test, p-val<2.515e-07, Cohen’s
+D(0.378, moderate)), indicating the power of adopting LLM for CMG with an appropriate prompt.
+   For automatic evaluation results, as shown in Table 4, OMG_ReAct- has similar values as OMG,
+which further suggests the ineffectiveness of automatic metrics (Section 4) in evaluating the quality
+of generated commit messages. Figure 5 shows an example [1] where OMG_ReAct- exhibits less
+effectiveness than OMG in terms of human evaluation metrics. In this example, OMG_ReAct- only
+provides the general functionality description of Java main method (“...allows the MavenCli class to
+be run as a standalone application") as the reason for adding this new version of main method. It
+does not mention the class-specific context (“...provide a main entry point for the application when
+the classworld has not been set up.”). Also, the explanation of the basic usage and construction of
+Java main method should be well-known by most of the OSS Java developers, it seems redundant to
+put this explanation in the commit message (“This method takes a String array as an argument...”).
+
+6 DISCUSSION
+In our experiments, we employed a zero-shot learning setting, meaning we didn’t provide any
+example ReAct reasoning trajectories for generating commit messages to the LLM. However, recent
+research has explored the concept of in-context learning which involves providing a few training
+examples and/or instructions alongside a query for LLMs to improve their performance. This
+approach has shown promise in enhancing performance, as demonstrated in code summarization
+
+                                        Proc. ACM Softw. Eng., Vol. 1, No. FSE, Article 34. Publication date: July 2024.
+34:18                                                       Jiawei Li, David Faragó, Christian Petrov, and Iftekhar Ahmed
+
+
+tasks [34]. An interesting avenue for future work would be to experiment with in-context learning
+examples (i.e. ReAct trajectories) for commit message generation.
+   Our CMG approach (OMG) prompted the LLM to retrieve external context information using
+tools, and the returned information from the tools was reasoned by the LLM to help with the
+reasoning and acting steps later or the generation of the commit message. Thus, the correctness
+of the reasoning and the final generated commit messages can be impacted by the effectiveness
+and usefulness of these tools. Some examples include the quality of the method/class summary,
+which could have affected the agent’s understanding of code context, and the misclassification
+from the commit type classifier could also have led the agent’s reasoning to a wrong direction
+(especially when it only has a 54% accuracy), and badly-written pull request/issue report contents
+could have confused the LLM about the true motivation behind the code change. In this study,
+we showed a ReAct-prompted LLM-powered approach has the potential to generate high-quality
+commit messages with the help of tools that retrieve useful information. We believe advancing
+these research areas, such as method/class summarization and commit type classification, can bring
+even more performance improvement for the CMG task in the future.
+
+7 THREATS TO VALIDITY
+We have made efforts to mitigate potential threats that could hamper the validity of this study, but
+it’s still possible that our mitigation strategies might not have been effective.
+   Construct Validity It is possible that our survey participants misunderstood the questions or
+were led to give a specific answer based on how the questions were phrased. To address this bias,
+we conducted pilot studies involving diverse developers from the OSS community. We incorporated
+feedback from these pilots to refine the survey, focusing on neutral wording to prevent any bias or
+comprehension issues. The fact that the responses to multiple-choice questions were distributed,
+rather than a single choice dominating, indicates the effectiveness of our efforts.
+   We exclusively applied BERTopic to conversation messages containing the term “commit message”
+to focus on discussions related to commit message quality. However, it’s conceivable that developers
+may have discussed this topic without explicitly mentioning the phrase. To address this, we manually
+reviewed generated topics to retain only those pertinent to commit message quality expectations,
+eliminating any irrelevant ones.
+   The potential for human evaluation to introduce subjectivity is a legitimate concern in our
+study. Firstly, we have provided comprehensive human evaluation metrics in advance and specific
+examples for clarification to address subjectivity. Secondly, the commit messages were evaluated
+by both multiple researchers and developers, independently.
+   Internal Validity There might be possible errors in implementing state-of-the-art CMG ap-
+proaches and setting hyper-parameters. To alleviate this threat, we directly used the code imple-
+mentation published by the authors [30]. There may also be inherent limitations in the tools of
+our tool module. We mitigated this threat by using the most state-of-the-art approaches. If the
+approaches were not available, we evaluated our implemented approaches on published datasets.
+   External Validity Since we only focus on generating commit messages for the code changes
+written in Java programming language, our conclusions may not be generalizable to code changes
+that are not written in Java. Moreover, we conducted our experiments only on Apache projects and
+the conclusions may not apply to other OSS projects.
+
+8 CONCLUSION
+In this work, we conduct a mixed-method empirical study to identify the previously overlooked
+commit message quality expectations from software practitioners. We proposed and validated
+a ReAct-prompted LLM-powered CMG approach, OMG, which can perform dynamic reasoning
+
+Proc. ACM Softw. Eng., Vol. 1, No. FSE, Article 34. Publication date: July 2024.
+Only diff Is Not Enough: Generating Commit Messages Leveraging Reasoning and Action...                              34:19
+
+
+and interact with the external environment through the provided tools to incorporate additional
+information into reasoning. Our results show that OMG outperforms the compared state-of-the-art
+CMG approach in terms of Rationality, Comprehensiveness, and Expressiveness. The generated
+commit message quality is even better than human in these metrics. Also, developers prefer the
+commit messages generated by OMG for 61.4% of the code changes. Our findings also highlight the
+need for further research on identifying evaluation metrics that consider quality attributes related
+to human expectation instead of only focusing on syntactical similarity with the ground truth data.
+
+9 DATA AVAILABILITY
+As part of our commitment to open science policy, all data collected for this study are made available
+as supplemental material. We provide our replication package in [76].
+
+REFERENCES
+ [1] 2006. Code Change Example 2. https://github.com/apache/maven/commit/40aacad4f0d2b0b33f3a70b971030c5d42afa167.
+     2006.
+ [2] 2013. Code Change Example 1. https://github.com/apache/karaf/commit/5ea93654cf709383c1d59012e749e0fa20e70ffb.
+     2013.
+ [3] 2022. ChatGPT: Optimizing Language Models for Dialogue. https://openai.com/blog/chatgpt. 2022.
+ [4] 2023. Agents in Langchain. https://python.langchain.com/docs/modules/agents/. 2023.
+ [5] 2023. Apache Jira. https://issues.apache.org/jira. 2023.
+ [6] 2023. Apache Software Foundation Contributor Guide. https://community.apache.org/contributors/. 2023.
+ [7] 2023. beautifulsoup4. https://pypi.org/project/beautifulsoup4/. 2023.
+ [8] 2023. Github. https://github.com/. 2023.
+ [9] 2023. GPT-4. https://openai.com/research/gpt-4. 2023.
+[10] 2023. Jira Issue tracking system. https://www.atlassian.com/software/jira. 2023.
+[11] 2023. LangChain. https://www.langchain.com/. 2023.
+[12] 2023. LangChain’s code understanding agent. https://python.langchain.com/docs/use_cases/code_understanding.
+     2023.
+[13] 2023. Pygithub: A python library to access the github api v3. https://github.com/PyGithub/PyGithub. 2023.
+[14] 2023. SciTools Understand. https://scitools.com/. 2023.
+[15] Iftekhar Ahmed, Umme Ayda Mannan, Rahul Gopinath, and Carlos Jensen. 2015. An empirical study of design
+     degradation: How software projects get worse over time. In 2015 ACM/IEEE International Symposium on Empirical
+     Software Engineering and Measurement (ESEM). IEEE, 1–10.
+[16] Ahmed Anwar, Haider Ilyas, Ussama Yaqub, and Salma Zaman. 2021. Analyzing qanon on twitter in context of us
+     elections 2020: Analysis of user messages and profiles using vader and bert topic modeling. In DG. O2021: The 22nd
+     Annual International Conference on Digital Government Research. 82–88.
+[17] Hirojiro Aoyama. 1954. A study of stratified random sampling. Ann. Inst. Stat. Math 6, 1 (1954), 1–36.
+[18] David M Blei, Andrew Y Ng, and Michael I Jordan. 2003. Latent dirichlet allocation. Journal of machine Learning
+     research 3, Jan (2003), 993–1022.
+[19] Ali Borji. 2023. A categorical archive of chatgpt failures. arXiv preprint arXiv:2302.03494 (2023).
+[20] Tom Brown, Benjamin Mann, Nick Ryder, Melanie Subbiah, Jared D Kaplan, Prafulla Dhariwal, Arvind Neelakantan,
+     Pranav Shyam, Girish Sastry, Amanda Askell, et al. 2020. Language models are few-shot learners. Advances in neural
+     information processing systems 33 (2020), 1877–1901.
+[21] Raymond PL Buse and Westley R Weimer. 2010. Automatically documenting program changes. In Proceedings of the
+     25th IEEE/ACM international conference on automated software engineering. 33–42.
+[22] Kuljit Kaur Chahal and Munish Saini. 2018. Developer dynamics and syntactic quality of commit messages in oss
+     projects. In Open Source Systems: Enterprise Software and Solutions: 14th IFIP WG 2.13 International Conference, OSS
+     2018, Athens, Greece, June 8-10, 2018, Proceedings 14. Springer, 61–76.
+[23] Tadeusz Chełkowski, Peter Gloor, and Dariusz Jemielniak. 2016. Inequalities in open source software development:
+     Analysis of contributor’s commits in apache software foundation projects. PLoS One 11, 4 (2016), e0152976.
+[24] Dan Chen and Sally E Goldin. 2020. A project-level investigation of software commit comments and code quality. In
+     2020 3rd International Conference on Information and Communications Technology (ICOIACT). IEEE, 240–245.
+[25] Luis Fernando Cortés-Coy, Mario Linares-Vásquez, Jairo Aponte, and Denys Poshyvanyk. 2014. On automatically
+     generating commit messages via summarization of source code changes. In 2014 IEEE 14th International Working
+     Conference on Source Code Analysis and Manipulation. IEEE, 275–284.
+
+                                          Proc. ACM Softw. Eng., Vol. 1, No. FSE, Article 34. Publication date: July 2024.
+34:20                                                       Jiawei Li, David Faragó, Christian Petrov, and Iftekhar Ahmed
+
+
+[26] Andrew M Dai and Quoc V Le. 2015. Semi-supervised sequence learning. Advances in neural information processing
+     systems 28 (2015).
+[27] Brian De Alwis and Jonathan Sillito. 2009. Why are software projects moving from centralized to decentralized version
+     control systems?. In 2009 ICSE Workshop on Cooperative and Human Aspects on Software Engineering. IEEE, 36–39.
+[28] Themistoklis Diamantopoulos, Dimitrios-Nikitas Nastos, and Andreas Symeonidis. 2023. Semantically-enriched Jira
+     issue tracking data. In 2023 IEEE/ACM 20th International Conference on Mining Software Repositories (MSR). IEEE,
+     218–222.
+[29] Jinhao Dong, Yiling Lou, Dan Hao, and Lin Tan. 2023. Revisiting Learning-based Commit Message Generation. In 2023
+     IEEE/ACM 45th International Conference on Software Engineering (ICSE). IEEE, 794–805.
+[30] Jinhao Dong, Yiling Lou, Qihao Zhu, Zeyu Sun, Zhilin Li, Wenjie Zhang, and Dan Hao. 2022. FIRA: fine-grained graph-
+     based code change representation for automated commit message generation. In Proceedings of the 44th International
+     Conference on Software Engineering. 970–981.
+[31] Robert Dyer, Hoan Anh Nguyen, Hridesh Rajan, and Tien N Nguyen. 2013. Boa: A language and infrastructure for
+     analyzing ultra-large-scale software repositories. In 2013 35th International Conference on Software Engineering (ICSE).
+     IEEE, 422–431.
+[32] Zixuan Feng, Amreeta Chatterjee, Anita Sarma, and Iftekhar Ahmed. 2022. A case study of implicit mentoring, its
+     prevalence, and impact in apache. In Proceedings of the 30th ACM Joint European Software Engineering Conference and
+     Symposium on the Foundations of Software Engineering. 797–809.
+[33] Zhangyin Feng, Daya Guo, Duyu Tang, Nan Duan, Xiaocheng Feng, Ming Gong, Linjun Shou, Bing Qin, Ting Liu,
+     Daxin Jiang, et al. 2020. Codebert: A pre-trained model for programming and natural languages. arXiv preprint
+     arXiv:2002.08155 (2020).
+[34] Mingyang Geng, Shangwen Wang, Dezun Dong, Haotian Wang, Ge Li, Zhi Jin, Xiaoguang Mao, and Xiangke Liao.
+     2024. Large Language Models are Few-Shot Summarizers: Multi-Intent Comment Generation via In-Context Learning.
+     (2024).
+[35] Jiri Gesi, Jiawei Li, and Iftekhar Ahmed. 2021. An empirical examination of the impact of bias on just-in-time defect
+     prediction. In Proceedings of the 15th ACM/IEEE International Symposium on Empirical Software Engineering and
+     Measurement (ESEM). 1–12.
+[36] Mohammad Gharehyazie, Daryl Posnett, Bogdan Vasilescu, and Vladimir Filkov. 2015. Developer initiation and social
+     interactions in OSS: A case study of the Apache Software Foundation. Empirical Software Engineering 20 (2015),
+     1318–1353.
+[37] Leo A Goodman. 1961. Snowball sampling. The annals of mathematical statistics (1961), 148–170.
+[38] Maarten Grootendorst. 2022. BERTopic: Neural topic modeling with a class-based TF-IDF procedure. arXiv preprint
+     arXiv:2203.05794 (2022).
+[39] Yichen He, Liran Wang, Kaiyi Wang, Yupeng Zhang, Hang Zhang, and Zhoujun Li. 2023. COME: Commit Message
+     Generation with Modification Embedding. In Proceedings of the 32nd ACM SIGSOFT International Symposium on
+     Software Testing and Analysis. 792–803.
+[40] Yuan Huang, Nan Jia, Hao-Jie Zhou, Xiang-Ping Chen, Zi-Bin Zheng, and Ming-Dong Tang. 2020. Learning human-
+     written commit messages to document code changes. Journal of Computer Science and Technology 35 (2020), 1258–1277.
+[41] Yuan Huang, Qiaoyang Zheng, Xiangping Chen, Yingfei Xiong, Zhiyong Liu, and Xiaonan Luo. 2017. Mining version
+     control system for automatically generating commit comment. In 2017 ACM/IEEE International Symposium on Empirical
+     Software Engineering and Measurement (ESEM). IEEE, 414–423.
+[42] Nan Jiang, Thibaud Lutellier, and Lin Tan. 2021. Cure: Code-aware neural machine translation for automatic program
+     repair. In 2021 IEEE/ACM 43rd International Conference on Software Engineering (ICSE). IEEE, 1161–1173.
+[43] Siyuan Jiang, Ameer Armaly, and Collin McMillan. 2017. Automatically generating commit messages from diffs using
+     neural machine translation. In 2017 32nd IEEE/ACM International Conference on Automated Software Engineering (ASE).
+     IEEE, 135–146.
+[44] Suhas Kabinna, Cor-Paul Bezemer, Weiyi Shang, and Ahmed E Hassan. 2016. Logging library migrations: A case study
+     for the apache software foundation projects. In Proceedings of the 13th International Conference on Mining Software
+     Repositories. 154–164.
+[45] Mira Kajko-Mattsson. 2005. A survey of documentation practice within corrective maintenance. Empirical Software
+     Engineering 10 (2005), 31–55.
+[46] Katja Kevic, Braden M Walters, Timothy R Shaffer, Bonita Sharif, David C Shepherd, and Thomas Fritz. 2015. Tracing
+     software developers’ eyes and interactions for change tasks. In Proceedings of the 2015 10th Joint Meeting on Foundations
+     of Software Engineering. 202–213.
+[47] Denis Kocetkov, Raymond Li, Loubna Ben Allal, Jia Li, Chenghao Mou, Carlos Muñoz Ferrandis, Yacine Jernite,
+     Margaret Mitchell, Sean Hughes, Thomas Wolf, et al. 2022. The stack: 3 tb of permissively licensed source code. arXiv
+     preprint arXiv:2211.15533 (2022).
+
+
+Proc. ACM Softw. Eng., Vol. 1, No. FSE, Article 34. Publication date: July 2024.
+Only diff Is Not Enough: Generating Commit Messages Leveraging Reasoning and Action...                                   34:21
+
+
+[48] Stanislav Levin and Amiram Yehudai. 2017. Boosting automatic commit classification into maintenance activities
+     by utilizing source code changes. In Proceedings of the 13th International Conference on Predictive Models and Data
+     Analytics in Software Engineering. 97–106.
+[49] Jiawei Li and Iftekhar Ahmed. 2023. Commit message matters: Investigating impact and evolution of commit message
+     quality. In 2023 IEEE/ACM 45th International Conference on Software Engineering (ICSE). IEEE, 806–817.
+[50] Mingchen Li, Huiqun Yu, Guisheng Fan, Ziyi Zhou, and Jiawen Huang. 2023. ClassSum: a deep learning model for
+     class-level code summarization. Neural Computing and Applications 35, 4 (2023), 3373–3393.
+[51] Raymond Li, Loubna Ben Allal, Yangtian Zi, Niklas Muennighoff, Denis Kocetkov, Chenghao Mou, Marc Marone,
+     Christopher Akiki, Jia Li, Jenny Chim, et al. 2023. StarCoder: may the source be with you! arXiv preprint arXiv:2305.06161
+     (2023).
+[52] Mario Linares-Vásquez, Luis Fernando Cortés-Coy, Jairo Aponte, and Denys Poshyvanyk. 2015. Changescribe: A
+     tool for automatically generating commit messages. In 2015 IEEE/ACM 37th IEEE International Conference on Software
+     Engineering, Vol. 2. IEEE, 709–712.
+[53] Jiawei Liu, Chunqiu Steven Xia, Yuyao Wang, and Lingming Zhang. 2023. Is your code generated by chatgpt really
+     correct? rigorous evaluation of large language models for code generation. arXiv preprint arXiv:2305.01210 (2023).
+[54] Pengfei Liu, Weizhe Yuan, Jinlan Fu, Zhengbao Jiang, Hiroaki Hayashi, and Graham Neubig. 2023. Pre-train, prompt,
+     and predict: A systematic survey of prompting methods in natural language processing. Comput. Surveys 55, 9 (2023),
+     1–35.
+[55] Qin Liu, Zihe Liu, Hongming Zhu, Hongfei Fan, Bowen Du, and Yu Qian. 2019. Generating commit messages from
+     diffs using pointer-generator network. In 2019 IEEE/ACM 16th International Conference on Mining Software Repositories
+     (MSR). IEEE, 299–309.
+[56] Shangqing Liu, Cuiyun Gao, Sen Chen, Lun Yiu Nie, and Yang Liu. 2020. ATOM: Commit message generation based
+     on abstract syntax tree and hybrid ranking. IEEE Transactions on Software Engineering 48, 5 (2020), 1800–1817.
+[57] Zhongxin Liu, Xin Xia, Ahmed E Hassan, David Lo, Zhenchang Xing, and Xinyu Wang. 2018. Neural-machine-
+     translation-based commit message generation: how far are we?. In Proceedings of the 33rd ACM/IEEE International
+     Conference on Automated Software Engineering. 373–384.
+[58] Pablo Loyola, Edison Marrese-Taylor, and Yutaka Matsuo. 2017. A neural architecture for generating natural language
+     descriptions from source code changes. arXiv preprint arXiv:1704.04856 (2017).
+[59] Umme Ayda Mannan, Iftekhar Ahmed, Carlos Jensen, and Anita Sarma. 2020. On the relationship between design
+     discussions and design quality: a case study of Apache projects. In Proceedings of the 28th ACM Joint Meeting on
+     European Software Engineering Conference and Symposium on the Foundations of Software Engineering. 543–555.
+[60] Leland McInnes, John Healy, and Steve Astels. 2017. hdbscan: Hierarchical density based clustering. J. Open Source
+     Softw. 2, 11 (2017), 205.
+[61] Leland McInnes, John Healy, and James Melville. 2018. Umap: Uniform manifold approximation and projection for
+     dimension reduction. arXiv preprint arXiv:1802.03426 (2018).
+[62] Diener MJ. 2010. Cohen’s d. The Corsini encyclopedia of psychology (2010).
+[63] Mockus and Votta. 2000. Identifying reasons for software changes using historic databases. In Proceedings 2000
+     International Conference on Software Maintenance. IEEE, 120–130.
+[64] Thaís Mombach and Marco Tulio Valente. 2018. GitHub REST API vs GHTorrent vs GitHub Archive: A comparative
+     study.
+[65] Lun Yiu Nie, Cuiyun Gao, Zhicong Zhong, Wai Lam, Yang Liu, and Zenglin Xu. 2021. Coregen: Contextualized code
+     representation learning for commit message generation. Neurocomputing 459 (2021), 97–107.
+[66] OpenAI. 2023. GPT-4 Technical Report. arXiv:2303.08774 [cs.CL]
+[67] Keqin Peng, Liang Ding, Qihuang Zhong, Li Shen, Xuebo Liu, Min Zhang, Yuanxin Ouyang, and Dacheng Tao. 2023.
+     Towards making the most of chatgpt for machine translation. arXiv preprint arXiv:2303.13780 (2023).
+[68] Alec Radford, Karthik Narasimhan, Tim Salimans, Ilya Sutskever, et al. 2018. Improving language understanding by
+     generative pre-training. (2018).
+[69] Nils Reimers and Iryna Gurevych. 2019. Sentence-bert: Sentence embeddings using siamese bert-networks. arXiv
+     preprint arXiv:1908.10084 (2019).
+[70] Samantha Robertson, Zijie J Wang, Dominik Moritz, Mary Beth Kery, and Fred Hohman. 2023. Angler: Helping
+     Machine Translation Practitioners Prioritize Model Improvements. In Proceedings of the 2023 CHI Conference on Human
+     Factors in Computing Systems. 1–20.
+[71] Graeme D Ruxton. 2006. The unequal variance t-test is an underused alternative to Student’s t-test and the Mann–
+     Whitney U test. Behavioral Ecology 17, 4 (2006), 688–690.
+[72] Jinfeng Shen, Xiaobing Sun, Bin Li, Hui Yang, and Jiajun Hu. 2016. On automatic summarization of what and
+     why information in source code changes. In 2016 IEEE 40th Annual Computer Software and Applications Conference
+     (COMPSAC), Vol. 1. IEEE, 103–112.
+
+
+                                            Proc. ACM Softw. Eng., Vol. 1, No. FSE, Article 34. Publication date: July 2024.
+34:22                                                         Jiawei Li, David Faragó, Christian Petrov, and Iftekhar Ahmed
+
+
+[73] Ensheng Shi, Yanlin Wang, Wei Tao, Lun Du, Hongyu Zhang, Shi Han, Dongmei Zhang, and Hongbin Sun. 2022. RACE:
+     Retrieval-Augmented Commit Message Generation. arXiv preprint arXiv:2203.02700 (2022).
+[74] Edward Smith, Robert Loftin, Emerson Murphy-Hill, Christian Bird, and Thomas Zimmermann. 2013. Improving
+     developer participation rates in surveys. In 2013 6th International workshop on cooperative and human aspects of software
+     engineering (CHASE). IEEE, 89–92.
+[75] Nicholas Smith, Danny Van Bruggen, and Federico Tomassetti. 2017. Javaparser: visited. Leanpub, oct. de 10 (2017),
+     29–40.
+[76] Supplementary. 2023. Replication Package. https://figshare.com/s/d0d7375a2d19edf62cd4
+[77] Ayisha Tabassum and Rajendra R Patil. 2020. A survey on text pre-processing & feature extraction techniques in natural
+     language processing. International Research Journal of Engineering and Technology (IRJET) 7, 06 (2020), 4864–4867.
+[78] Wei Tao, Yanlin Wang, Ensheng Shi, Lun Du, Shi Han, Hongyu Zhang, Dongmei Zhang, and Wenqiang Zhang. 2021.
+     On the evaluation of commit message generation models: An experimental study. In 2021 IEEE International Conference
+     on Software Maintenance and Evolution (ICSME). IEEE, 126–136.
+[79] James Thorne, Andreas Vlachos, Christos Christodoulopoulos, and Arpit Mittal. 2018. FEVER: a large-scale dataset for
+     fact extraction and VERification. arXiv preprint arXiv:1803.05355 (2018).
+[80] Yingchen Tian, Yuxia Zhang, Klaas-Jan Stol, Lin Jiang, and Hui Liu. 2022. What makes a good commit message?. In
+     Proceedings of the 44th International Conference on Software Engineering. 2389–2401.
+[81] Apoorva Upadhyaya, Marco Fisichella, and Wolfgang Nejdl. 2023. A Multi-task Model for Sentiment Aided Stance
+     Detection of Climate Change Tweets. In Proceedings of the International AAAI Conference on Web and Social Media,
+     Vol. 17. 854–865.
+[82] Ashish Vaswani, Noam Shazeer, Niki Parmar, Jakob Uszkoreit, Llion Jones, Aidan N Gomez, Łukasz Kaiser, and Illia
+     Polosukhin. 2017. Attention is all you need. Advances in neural information processing systems 30 (2017).
+[83] Haoye Wang, Xin Xia, David Lo, Qiang He, Xinyu Wang, and John Grundy. 2021. Context-aware retrieval-based deep
+     commit message generation. ACM Transactions on Software Engineering and Methodology (TOSEM) 30, 4 (2021), 1–30.
+[84] Liran Wang, Xunzhu Tang, Yichen He, Changyu Ren, Shuhua Shi, Chaoran Yan, and Zhoujun Li. 2023. Delving into
+     Commit-Issue Correlation to Enhance Commit Message Generation Models. arXiv preprint arXiv:2308.00147 (2023).
+[85] Ying Wang, Bihuan Chen, Kaifeng Huang, Bowen Shi, Congying Xu, Xin Peng, Yijian Wu, and Yang Liu. 2020. An
+     empirical study of usages, updates and risks of third-party libraries in java projects. In 2020 IEEE International Conference
+     on Software Maintenance and Evolution (ICSME). IEEE, 35–45.
+[86] Yue Wang, Weishi Wang, Shafiq Joty, and Steven CH Hoi. 2021. Codet5: Identifier-aware unified pre-trained encoder-
+     decoder models for code understanding and generation. arXiv preprint arXiv:2109.00859 (2021).
+[87] Shengbin Xu, Yuan Yao, Feng Xu, Tianxiao Gu, Hanghang Tong, and Jian Lu. 2019. Commit message generation for
+     source code changes. In IJCAI.
+[88] Zhilin Yang, Peng Qi, Saizheng Zhang, Yoshua Bengio, William W Cohen, Ruslan Salakhutdinov, and Christopher D Man-
+     ning. 2018. HotpotQA: A dataset for diverse, explainable multi-hop question answering. arXiv preprint arXiv:1809.09600
+     (2018).
+[89] Shunyu Yao, Jeffrey Zhao, Dian Yu, Nan Du, Izhak Shafran, Karthik Narasimhan, and Yuan Cao. 2022. React: Synergizing
+     reasoning and acting in language models. arXiv preprint arXiv:2210.03629 (2022).
+[90] Bereket A Yilma and Luis A Leiva. 2023. The Elements of Visual Art Recommendation: Learning Latent Semantic
+     Representations of Paintings. In Proceedings of the 2023 CHI Conference on Human Factors in Computing Systems. 1–17.
+[91] Ting Zhang, Ivana Clairine Irsan, Ferdian Thung, DongGyun Han, David Lo, and Lingxiao Jiang. 2022. Automatic pull
+     request title generation. In 2022 IEEE International Conference on Software Maintenance and Evolution (ICSME). IEEE,
+     71–81.
+[92] Ting Zhang, Ivana Clairine Irsan, Ferdian Thung, DongGyun Han, David Lo, and Lingxiao Jiang. 2022. iTiger: an
+     automatic issue title generation tool. In Proceedings of the 30th ACM Joint European Software Engineering Conference
+     and Symposium on the Foundations of Software Engineering. 1637–1641.
+[93] Daniel M Ziegler, Nisan Stiennon, Jeffrey Wu, Tom B Brown, Alec Radford, Dario Amodei, Paul Christiano, and
+     Geoffrey Irving. 2019. Fine-tuning language models from human preferences. arXiv preprint arXiv:1909.08593 (2019).
+[94] Thomas Zimmermann. 2016. Card-sorting: From text to themes. In Perspectives on data science for software engineering.
+     Elsevier, 137–141.
+[95] Zulip. 2021. Zulip Commit Guideline. https://zulip.readthedocs.io/en/latest/contributing/commit-discipline.html#
+     commit-messages
+
+Received 2023-09-29; accepted 2024-01-23
+
+
+
+
+Proc. ACM Softw. Eng., Vol. 1, No. FSE, Article 34. Publication date: July 2024.
+
