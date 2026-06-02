@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=61.0.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cmeval"
+version = "0.1.0"
+description = "Evaluating Generated Commit Messages with Large Language Models"
+readme = "README.md"
+requires-python = ">=3.9"
+dependencies = [
+    "scipy==1.13.1",
+    "scikit-learn==1.5.2",
+    "vllm",
+    "openai",
+    "tiktoken==0.7.0",
+    "datasets==2.19.1",
+    "tabulate==0.9.0",
+    "rouge_score==0.1.2",
+    "bert-score==0.3.13",
+    "sentence_transformers==3.3.1",
+    "nltk==3.9.1",
+    "evaluate==0.4.3",
+    "tyro==0.9.3",
+    "httpx==0.23.3",    
+    "seaborn==0.13.2",
+    "matplotlib==3.9.3",
+]
+
+[tool.ruff]
+line-length = 100
+indent-width = 4
+target-version = "py39"

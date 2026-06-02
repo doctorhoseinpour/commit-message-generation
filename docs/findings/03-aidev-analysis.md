@@ -1,6 +1,6 @@
 # AIDev Dataset Analysis — toward a harder-than-OMG commit benchmark
 
-**Date:** 2026-05-29 · **Stage 1** of the next phase (see `02-next-session-handoff.md`).
+**Date:** 2026-05-29 · **Stage 1** of the next phase (see `08-handoff.md` for current state).
 **Scope:** characterize AIDev, verify it can supply *verifiably more complex* Java commits than the 381
 OMG/FIDEX baseline, and lock the inputs for the curation recipe (`04-curation-plan.md`). **No model
 pipelines or judge runs.** All numbers below are reproduced from the local AIDev mirror (`data/aidev/raw/`,

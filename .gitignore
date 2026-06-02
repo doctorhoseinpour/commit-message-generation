@@ -9,8 +9,39 @@ __pycache__/
 # regenerable derived data (keep figures + FINDINGS.md tracked)
 analysis/out/*.csv
 
+# generation outputs (analysis/fidex/out): ignore the regenerable bulk, keep CANON candidates +
+# provenance. (Pattern ignores dir CONTENTS via /* so the negations below can re-include files.)
+analysis/fidex/out/*
+!analysis/fidex/out/pilot_candidate_B.jsonl
+!analysis/fidex/out/pilot_candidate_C.jsonl
+!analysis/fidex/out/prompts_omega.jsonl
+!analysis/fidex/out/prompts_omg.jsonl
+!analysis/fidex/out/wiring_gate.jsonl
+!analysis/fidex/out/precompute_prompts_summary.json
+
+# judge outputs (analysis/judge/out): keep CANON penalty result + the contrast judges; ignore the
+# rest (raw cmeval run CSVs are regenerable, large, and get clobbered across runs).
+analysis/judge/out/*
+!analysis/judge/out/penalty_pilot_claude_modeldriven.jsonl
+!analysis/judge/out/penalty_pilot_gpt4o_modeldriven.jsonl
+!analysis/judge/out/pairwise_pilot.jsonl
+!analysis/judge/out/pairwise_pilot_key.json
+
 # cached AIDev parquet projections (re-downloadable from HuggingFace)
 analysis/out/aidev_cache/
 
 # downloaded AIDev dataset + derived exports (re-creatable via analysis/aidev_download.py + aidev_build.py)
 /data/aidev/
+
+# local GitHub token (never commit)
+analysis/context/.ghtoken
+
+/final-codebase/
+# context pipeline outputs (analysis/context/out): big regenerable artifacts — the few-shot index
+# (188MB, > GitHub limit), code-context dumps, and method-summary jsonl. Re-creatable via
+# build_fewshot_index.py / build_code_context.py / gen_summaries.py. Keep only the tiny stats files.
+analysis/context/out/*
+!analysis/context/out/*.stats.json
+
+# context fetch cache (raw .java downloads, re-fetchable) + parent-sha cache — regenerable bulk
+analysis/context/cache/

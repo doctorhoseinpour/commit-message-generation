@@ -1,0 +1,38 @@
+\begin{table}[t]
+\caption{Reproducibility analysis of different LLMs across temperature settings.}
+\small
+\label{tab:reproducibility}
+\centering
+\small
+\begin{tabular}{llllccccc}
+\toprule
+\multirow{2}{*}{Model} & \multirow{2}{*}{Dim} & \multirow{2}{*}{Metric} & \multicolumn{5}{c}{Temperature} \\
+\cmidrule(lr){4-8}
+& & & 0.00 & 0.25 & 0.50 & 0.75 & 1.00 \\
+\midrule
+\multirow{4}{*}{gpt-4-0613} & \multirow{2}{*}{What} & Std. & 0.29 & 0.24 & 0.26 & 0.26 & 0.28 \\
+& & MAD & 0.34 & 0.28 & 0.31 & 0.31 & 0.33 \\
+\cmidrule(lr){2-8}
+& \multirow{2}{*}{Why} & Std. & 0.38 & 0.29 & 0.36 & 0.34 & 0.38 \\
+& & MAD & 0.46 & 0.35 & 0.43 & 0.40 & 0.45 \\
+\midrule
+\multirow{4}{*}{QwQ-32B} & \multirow{2}{*}{What} & Std. & 0.23 & 0.24 & 0.25 & 0.23 & 0.26 \\
+& & MAD & 0.27 & 0.28 & 0.29 & 0.27 & 0.31 \\
+\cmidrule(lr){2-8}
+& \multirow{2}{*}{Why} & Std. & 0.27 & 0.29 & 0.29 & 0.28 & 0.31 \\
+& & MAD & 0.32 & 0.34 & 0.35 & 0.33 & 0.37 \\
+\midrule
+\multirow{4}{*}{Llama-3.3-70B-Instruct} & \multirow{2}{*}{What} & Std. & 0.09 & 0.11 & 0.15 & 0.16 & 0.18 \\
+& & MAD & 0.10 & 0.13 & 0.18 & 0.19 & 0.21 \\
+\cmidrule(lr){2-8}
+& \multirow{2}{*}{Why} & Std. & 0.24 & 0.27 & 0.29 & 0.32 & 0.31 \\
+& & MAD & 0.28 & 0.32 & 0.34 & 0.38 & 0.37 \\
+\midrule
+\multirow{4}{*}{Qwen2.5-72B-Instruct} & \multirow{2}{*}{What} & Std. & 0.01 & 0.06 & 0.09 & 0.10 & 0.14 \\
+& & MAD & 0.01 & 0.07 & 0.11 & 0.11 & 0.17 \\
+\cmidrule(lr){2-8}
+& \multirow{2}{*}{Why} & Std. & 0.02 & 0.09 & 0.15 & 0.16 & 0.20 \\
+& & MAD & 0.03 & 0.10 & 0.17 & 0.19 & 0.24 \\
+\bottomrule
+\end{tabular}
+\end{table}

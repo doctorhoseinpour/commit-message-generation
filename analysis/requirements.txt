@@ -1,0 +1,9 @@
+# Runtime deps for the analysis pipeline (context build, FIDEX/OMEGA generation, OMG generation).
+# The judge (cmeval) has its own deps in judge/pyproject.toml (pip install -e judge/).
+# vLLM is installed separately for serving SLMs/judges on the GPU.
+
+openai==2.38.0            # OpenAI-compatible client: SLM (vLLM), gpt-4o (candidate C)
+transformers==4.57.6      # tokenizer for token-budget truncation (_tok in fidex_runner)
+json_repair==0.59.10      # REQUIRED: format_output salvages max_token-truncated JSON commit msgs
+                          # (faithful to omega/CMG/utils.py; without it, capped messages leak raw JSON)
+anthropic                 # Claude Sonnet judge (candidate scoring); add when judging is wired

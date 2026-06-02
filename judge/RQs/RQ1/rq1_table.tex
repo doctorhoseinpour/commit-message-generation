@@ -1,0 +1,37 @@
+\begin{table*}[h]
+\centering
+\caption{Correlation between LLM-generated and Human Evaluation Scores}
+\setlength{\tabcolsep}{5pt} 
+\small
+\label{tab:rq1}
+\begin{tabular}{p{3cm}p{2cm}cccccccc}
+\toprule
+\multirow{2}{*}{\textbf{Model}} & \multirow{2}{*}{\textbf{Strategy}} & \multicolumn{2}{c}{\textbf{What  (Separate)}} & \multicolumn{2}{c}{\textbf{Why (Separate)}} & \multicolumn{2}{c}{\textbf{What (Unified)}} & \multicolumn{2}{c}{\textbf{Why (Unified)}} \\
+\cmidrule(lr){3-4} \cmidrule(lr){5-6} \cmidrule(lr){7-8} \cmidrule(lr){9-10}
+& & Spearman & Kendall & Spearman & Kendall & Spearman & Kendall & Spearman & Kendall \\
+\midrule
+\multirow{4}{*}{GPT4} & Zero-shot & 0.61 & 0.49 & 0.58 & 0.47 & \textbf{0.66} & \textbf{0.54} & 0.64 & 0.52 \\
+& CoT & 0.62 & 0.48 & 0.70 & 0.56 & 0.65 & 0.52 & \textbf{0.78} & \textbf{0.66} \\
+& Few-shot & 0.63 & \textbf{0.51} & 0.65 & 0.53 & 0.63 & 0.52 & 0.68 & 0.55 \\
+& Few-shot+CoT & \textbf{0.63} & 0.50 & \textbf{0.72} & \textbf{0.57} & 0.65 & 0.52 & 0.78 & 0.64 \\
+\midrule
+
+\multirow{4}{*}{QwQ-32B} & Zero-shot & 0.53 & 0.41 & 0.57 & 0.45 & 0.59 & 0.46 & 0.70 & 0.57 \\
+& CoT & 0.54 & 0.42 & 0.62 & 0.49 & 0.60 & 0.46 & 0.72 & 0.60 \\
+& Few-shot & 0.57 & 0.46 & 0.63 & 0.50 & \textbf{0.63} & \textbf{0.51} & \textbf{0.75} & \textbf{0.62} \\
+& Few-shot+CoT & \textbf{0.59} & \textbf{0.47} & \textbf{0.64} & \textbf{0.50} & 0.60 & 0.48 & 0.74 & 0.61 \\
+\midrule
+
+\multirow{4}{*}{Llama-3.3-70B-Instruct} & Zero-shot & 0.61 & 0.50 & 0.55 & 0.45 & 0.61 & 0.50 & 0.66 & 0.55 \\
+& CoT & 0.55 & 0.44 & \textbf{0.64} & \textbf{0.51} & 0.56 & 0.44 & \textbf{0.74} & \textbf{0.60} \\
+& Few-shot & \textbf{0.62} & \textbf{0.51} & 0.56 & 0.45 & \textbf{0.62} & \textbf{0.52} & 0.68 & 0.56 \\
+& Few-shot+CoT & 0.61 & 0.49 & 0.63 & 0.49 & 0.57 & 0.46 & 0.71 & 0.57 \\
+\midrule
+
+\multirow{4}{*}{Qwen2.5-72B-Instruct} & Zero-shot & \textbf{0.66} & 0.55 & 0.55 & 0.45 & \textbf{0.63} & \textbf{0.53} & 0.56 & 0.46 \\
+& CoT & 0.58 & 0.48 & \textbf{0.60} & \textbf{0.48} & 0.61 & 0.50 & 0.60 & 0.49 \\
+& Few-shot & 0.66 & \textbf{0.55} & 0.56 & 0.46 & 0.61 & 0.51 & 0.62 & 0.51 \\
+& Few-shot+CoT & 0.60 & 0.50 & 0.59 & 0.48 & 0.59 & 0.49 & \textbf{0.67} & \textbf{0.54} \\
+\bottomrule
+\end{tabular}
+\end{table*}

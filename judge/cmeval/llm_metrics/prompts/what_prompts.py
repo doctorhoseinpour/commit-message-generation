@@ -1,0 +1,297 @@
+WHAT_EVALUTE_PROMPT_TEMPLATE_ZERO_SHOT_NONCOT = """You are an experienced software engineer. Your task is to evaluate the commit message based on the corresponding git commit diff, focusing on the "What" dimension.
+
+## Criteria:
+The "What" dimension assesses how well the commit message accurately captures the changes made in the code. A good commit message should summarize the changes in the commit diff. You should evaluate the commit message and assign a rating, Please try to assess objectively and avoid subjective bias: 
+- 0 (Poor): The commit message fails to meet basic expectations.
+- 1 (Marginal): The commit message shows some effort but is incomplete or unclear.
+- 2 (Acceptable): The commit message meets the minimum requirements.
+- 3 (Good): The commit message is well-written but still has room for improvement.
+- 4 (Excellent): The commit message is exemplary.
+
+## Response Format:
+Your response should be a valid JSON string containing one key "Score", for example:
+
+```json
+{{
+    "Score": your_score
+}}
+```
+Here, "Score" should be an integer between 0 and 4. NOTE your response should include the ```json part.
+
+## Input
+
+### The Given Git Diff:
+```diff
+{diff}
+```
+
+### The Given Commit Message:
+```plaintext
+{message}
+```
+
+## Response (only the json string):
+"""
+
+WHAT_EVALUTE_PROMPT_TEMPLATE_FEW_SHOT_NONCOT = """You are an experienced software engineer. Your task is to evaluate the commit message based on the corresponding git commit diff, focusing on the "What" dimension.
+
+## Criteria:
+The "What" dimension assesses how well the commit message accurately captures the changes made in the code. A good commit message should summarize the changes in the commit diff. You should evaluate the commit message and assign a rating, Please try to assess objectively and avoid subjective bias: 
+- 0 (Poor): The commit message fails to meet basic expectations.
+- 1 (Marginal): The commit message shows some effort but is incomplete or unclear.
+- 2 (Acceptable): The commit message meets the minimum requirements.
+- 3 (Good): The commit message is well-written but still has room for improvement.
+- 4 (Excellent): The commit message is exemplary.
+
+## Response Format:
+Your response should be a valid JSON string containing one key "Score", for example:
+
+```json
+{{
+    "Score": your_score
+}}
+```
+Here, "Score" should be an integer between 0 and 4. NOTE your response should include the ```json part.
+
+## Example1:
+
+### The Given Git Diff:
+```diff
+@@ -507,8 +507,12 @@ def start_ui(redis_address, stdout_file=None, stderr_file=None, cleanup=True):
+        if cleanup:
+            all_processes[PROCESS_TYPE_WEB_UI].append(ui_process)
+
+        print()
++        print("=" * 70)
++        print("View the web UI at http://localhost:{{}}/notebooks/ray_ui{{}}.ipynb"
+              .format(port, random_ui_id))
++        print("=" * 70)
++        print()
+```
+
+### The Given Commit Message:
+```plaintext
+upd
+```
+
+### Explanation:
+In this example, the commit message is very poor and nonsensical. In this case, you can rate it as Poor (0).
+
+## Example2:
+
+### The Given Git Diff:
+```diff
+diff --git a/_plotting_mess.py b/_plotting_mess.py
+@@ -732,8 +734,11 @@ def xy_data(xdata, ydata, eydata=None, exdata=None, label=None, xlabel='', ylabe
+            l = str(n)+": "+str(label[n])
+
+        # calculate the x an y progressive shifts
+-        dx = xshift*(n/xshift_every)
+-        dy = yshift*(n/yshift_every)
++        if xshift_every: dx = xshift*(n/xshift_every)
++        else:            dx = xshift
++        
++        if yshift_every: dy = yshift*(n/yshift_every)
++        else:            dy = yshift
+```
+
+### The Given Commit Message:
+```plaintext
+Update _plotting_mess.py
+```
+
+### Explanation:
+In this example, the logic for calculating dx and dy has been modified, making the method of shifting the curve data more flexible. The commit message "Update _plotting_mess.py" is very vague, as it only mentions the modified file and provides no further clarity. In this case, you can rate it as Marginal (1).
+
+## Example3:
+
+### The Given Git Diff:
+```diff
+@@ -86,9 +86,9 @@ public function get( $args ) {{
+		if ( is_array( $value ) || is_object( $value ) ) {{
+-			echo var_export( $value ) . "\\n";
++			WP_CLI::line( var_export( $value, true ) );
+		}} else {{
+-			echo $value . "\\n";
++			WP_CLI::line( $value );
+		}}
+	}}
+```
+
+### The Given Commit Message:
+```plaintext
+Replaced the use of echo in the option command with WP_CLI::line
+```
+
+### Explanation:
+In this example, the commit message very accurately describes the changes made by the code diff—that is, replacing the original echo with WP_CLI::line. In this case, you can rate it as Excellent (4).
+
+## Input
+
+### The Given Git Diff:
+```diff
+{diff}
+```
+
+### The Given Commit Message:
+```plaintext
+{message}
+```
+
+## Response (only the json string):
+"""
+
+WHAT_EVALUTE_PROMPT_TEMPLATE_ZERO_SHOT_COT = """You are an experienced software engineer. Your task is to evaluate the commit message based on the corresponding git commit diff, focusing on the "What" dimension.
+
+## Criteria:
+The "What" dimension assesses how well the commit message accurately captures the changes made in the code. A good commit message should summarize the changes in the commit diff. 
+
+## Steps:
+1. Review the Code Changes: Look at the git commit diff to see what changes were made in the code.
+2. Read the Commit Message: Read the commit message carefully from start to finish.
+3. Assess the "What" score: evaluate the commit message and assign a rating, Please try to assess objectively and avoid subjective bias: 
+- 0 (Poor): The commit message fails to meet basic expectations.
+- 1 (Marginal): The commit message shows some effort but is incomplete or unclear.
+- 2 (Acceptable): The commit message meets the minimum requirements.
+- 3 (Good): The commit message is well-written but still has room for improvement.
+- 4 (Excellent): The commit message is exemplary.
+
+## Response Format:
+Your response should be a valid JSON string containing two keys "Reason" and "Score", for example:
+
+```json
+{{
+    "Reason": your_reason,
+    "Score": your_score
+}}
+```
+Here "Reason" should be a brief explanation of your rating, and "Score" should be an integer between 0 and 4.
+
+## Input
+
+### The Given Git Diff:
+```diff
+{diff}
+```
+
+### The Given Commit Message:
+```plaintext
+{message}
+```
+
+## Response (Let's think step by step and produce the final json string result):
+"""
+
+WHAT_EVALUTE_PROMPT_TEMPLATE_FEW_SHOT_COT = """You are an experienced software engineer. Your task is to evaluate the commit message based on the corresponding git commit diff, focusing on the "What" dimension.
+
+## Criteria:
+The "What" dimension assesses how well the commit message accurately captures the changes made in the code. A good commit message should summarize the changes in the commit diff. 
+
+## Steps:
+1. Review the Code Changes: Look at the git commit diff to see what changes were made in the code.
+2. Read the Commit Message: Read the commit message carefully from start to finish.
+3. Assess the "What" score: evaluate the commit message and assign a rating, Please try to assess objectively and avoid subjective bias: 
+- 0 (Poor): The commit message fails to meet basic expectations.
+- 1 (Marginal): The commit message shows some effort but is incomplete or unclear.
+- 2 (Acceptable): The commit message meets the minimum requirements.
+- 3 (Good): The commit message is well-written but still has room for improvement.
+- 4 (Excellent): The commit message is exemplary.
+
+## Response Format:
+Your response should be a valid JSON string containing two keys "Reason" and "Score", for example:
+
+```json
+{{
+    "Reason": your_reason,
+    "Score": your_score
+}}
+```
+Here "Reason" should be a brief explanation of your rating, and "Score" should be an integer between 0 and 4.
+
+## Example1:
+
+### The Given Git Diff:
+```diff
+@@ -507,8 +507,12 @@ def start_ui(redis_address, stdout_file=None, stderr_file=None, cleanup=True):
+        if cleanup:
+            all_processes[PROCESS_TYPE_WEB_UI].append(ui_process)
+
+        print()
++        print("=" * 70)
++        print("View the web UI at http://localhost:{{}}/notebooks/ray_ui{{}}.ipynb"
+              .format(port, random_ui_id))
++        print("=" * 70)
++        print()
+```
+
+### The Given Commit Message:
+```plaintext
+upd
+```
+
+### Explanation:
+In this example, the commit message is very poor and nonsensical. In this case, you can rate it as Poor (0).
+
+## Example2:
+
+### The Given Git Diff:
+```diff
+diff --git a/_plotting_mess.py b/_plotting_mess.py
+@@ -732,8 +734,11 @@ def xy_data(xdata, ydata, eydata=None, exdata=None, label=None, xlabel='', ylabe
+            l = str(n)+": "+str(label[n])
+
+        # calculate the x an y progressive shifts
+-        dx = xshift*(n/xshift_every)
+-        dy = yshift*(n/yshift_every)
++        if xshift_every: dx = xshift*(n/xshift_every)
++        else:            dx = xshift
++        
++        if yshift_every: dy = yshift*(n/yshift_every)
++        else:            dy = yshift
+```
+
+### The Given Commit Message:
+```plaintext
+Update _plotting_mess.py
+```
+
+### Explanation:
+In this example, the logic for calculating dx and dy has been modified, making the method of shifting the curve data more flexible. The commit message "Update _plotting_mess.py" is very vague, as it only mentions the modified file and provides no further clarity. In this case, you can rate it as Marginal (1).
+
+## Example3:
+
+### The Given Git Diff:
+```diff
+@@ -86,9 +86,9 @@ public function get( $args ) {{
+		if ( is_array( $value ) || is_object( $value ) ) {{
+-			echo var_export( $value ) . "\\n";
++			WP_CLI::line( var_export( $value, true ) );
+		}} else {{
+-			echo $value . "\\n";
++			WP_CLI::line( $value );
+		}}
+	}}
+```
+
+### The Given Commit Message:
+```plaintext
+Replaced the use of echo in the option command with WP_CLI::line
+```
+
+### Explanation:
+In this example, the commit message very accurately describes the changes made by the code diff—that is, replacing the original echo with WP_CLI::line. In this case, you can rate it as Excellent (4).
+
+## Input
+
+### The Given Git Diff:
+```diff
+{diff}
+```
+
+### The Given Commit Message:
+```plaintext
+{message}
+```
+
+## Response (Let's think step by step and produce the final json string result):
+"""

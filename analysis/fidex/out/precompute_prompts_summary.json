@@ -1,0 +1,111 @@
+{
+  "n_records": 366,
+  "n_ok": 366,
+  "n_errors": 0,
+  "fidex_mode": "narrator-proxy (APPROX tokens)",
+  "model": "hugging-quants/Meta-Llama-3.1-8B-Instruct-AWQ-INT4",
+  "ctx_window": 16384,
+  "fit_limit_with_answer": 15884,
+  "tokens": {
+    "median": 4571,
+    "p95": 24003,
+    "max": 331625,
+    "min": 1465
+  },
+  "overflow_window": 39,
+  "overflow_with_answer": 41,
+  "cmms_real": 366,
+  "class_real": 363,
+  "pr_kept": 79,
+  "pr_gated": 287,
+  "issue_present": 58,
+  "by_tier": {
+    "T1 moderate": {
+      "n": 78,
+      "median": 2530,
+      "max": 20278,
+      "overflow_with_answer": 1
+    },
+    "T2 substantial": {
+      "n": 138,
+      "median": 3528,
+      "max": 17471,
+      "overflow_with_answer": 1
+    },
+    "T3 large": {
+      "n": 94,
+      "median": 5956,
+      "max": 24003,
+      "overflow_with_answer": 10
+    },
+    "T4 very-large": {
+      "n": 56,
+      "median": 16515,
+      "max": 331625,
+      "overflow_with_answer": 29
+    }
+  },
+  "errors": [],
+  "largest_prompts": [
+    {
+      "sha": "3f6d40fe8eb327e4ba2e500fb3ac9578857301ea",
+      "tier": "T4 very-large",
+      "tokens": 331625,
+      "n_files": 127
+    },
+    {
+      "sha": "607e29a31bc50277c8b8b25db76ecde32353056b",
+      "tier": "T4 very-large",
+      "tokens": 258159,
+      "n_files": 102
+    },
+    {
+      "sha": "f3618bb6f3211a2a3cc588af13688427531a107b",
+      "tier": "T4 very-large",
+      "tokens": 125821,
+      "n_files": 75
+    },
+    {
+      "sha": "f21358395baf8adb9fc1355e4f526295b5e6be85",
+      "tier": "T4 very-large",
+      "tokens": 93126,
+      "n_files": 44
+    },
+    {
+      "sha": "117a9f7d7e2429f78e278b423428a46710fe62af",
+      "tier": "T4 very-large",
+      "tokens": 74595,
+      "n_files": 16
+    },
+    {
+      "sha": "0560da0faf9564554e1050fa2e5d085f5a8c0c08",
+      "tier": "T4 very-large",
+      "tokens": 74510,
+      "n_files": 57
+    },
+    {
+      "sha": "617844fbfabcee40490e2c9689f74697ef3d801d",
+      "tier": "T4 very-large",
+      "tokens": 64946,
+      "n_files": 39
+    },
+    {
+      "sha": "b19e46bdfc21a2ca3891332d16078d39e9ab9e4c",
+      "tier": "T4 very-large",
+      "tokens": 45809,
+      "n_files": 3
+    },
+    {
+      "sha": "7fb1a44e11edbf763de42bd32dd3e5351a7e091e",
+      "tier": "T4 very-large",
+      "tokens": 44784,
+      "n_files": 21
+    },
+    {
+      "sha": "bb2e75f1313777fa3b986aefcb1268f06361434c",
+      "tier": "T4 very-large",
+      "tokens": 41692,
+      "n_files": 22
+    }
+  ]
+}

@@ -1,0 +1,35 @@
+{
+  "n": 24,
+  "metric_set": "FIDEX (BLEU, METEOR, ROUGE-L)",
+  "impl": "cmeval (unchanged)",
+  "caveat": "ref-based metrics weak vs human (BLEU .08/ROUGE-L .28/METEOR .42 What); METEOR primary; LLM judge is the validated comparison",
+  "metrics": {
+    "meteor": {
+      "B_mean": 0.13418370935618673,
+      "C_mean": 0.19436549415109258,
+      "delta_B_minus_C": -0.06018178479490585,
+      "winner": "C",
+      "B_wins": 3,
+      "C_wins": 21,
+      "ties": 0
+    },
+    "bleu": {
+      "B_mean": 0.0,
+      "C_mean": 0.006313513140208085,
+      "delta_B_minus_C": -0.006313513140208085,
+      "winner": "C",
+      "B_wins": 0,
+      "C_wins": 4,
+      "ties": 20
+    },
+    "rouge_l": {
+      "B_mean": 0.07029735640655688,
+      "C_mean": 0.10990539788729309,
+      "delta_B_minus_C": -0.03960804148073621,
+      "winner": "C",
+      "B_wins": 5,
+      "C_wins": 18,
+      "ties": 1
+    }
+  }
+}
